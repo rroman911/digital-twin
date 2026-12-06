@@ -1,0 +1,49 @@
+{% extends "twin/base.html" %}
+{% block content %}
+<div class="pagehead">
+  <div><h1>{% if preview %}Сравнение с базовым сценарием{% else %}Сравнение сценариев{% endif %}</h1>
+    <p>{% if preview %}Одинаковые условия расчёта: {{ a.horizon }} с · план {{ a.target }} шт.{% else %}Два сохранённых запуска и количественная разница между ними.{% endif %}</p>
+  </div>
+  {% if not preview %}<a class="btn" href="{% url 'simulation' s.pk %}">К запускам</a>{% endif %}
+</div>
+{% if preview %}
+<section class="pane">
+  <h2>{{ preview.label }}</h2>
+  {% if trial %}<p><b>Действие:</b> {{ preview.method }}. <b>Основание времени:</b> {{ preview.basis }}.</p>
+  <p class="notice">Изменена только длительность операции. Затраты на инструмент, его внедрение и возможное влияние на качество здесь не моделируются.</p>{% endif %}
+  <p>Показатели рассчитаны относительно запуска №{{ a.pk }}. Вариант пока не сохранён, базовый сценарий не меняется.</p>
+  <form method="post" action="{% url 'improve' a.pk %}" class="actions">
+    {% csrf_token %}
+    <input type="hidden" name="objective" value="{{ objective }}">
+    <input type="hidden" name="extra_cost" value="{{ raw_cost }}">
+    {% if no_new_staff %}<input type="hidden" name="no_new_staff" value="1">{% endif %}
+    {% if trial %}
+    {% for field in trial %}{{ field.as_hidden }}{% endfor %}
+    <button class="primary" name="manual_action" value="save">Сохранить сценарий и расчёт</button>
+    <a class="btn" href="{% url 'improve' a.pk %}#operation-trial">Назад к стратегии оптимизации</a>
+    {% else %}
+    <button class="primary" name="choice" value="{{ preview.choice }}">Сохранить сценарий и расчёт</button>
+    <button>Назад к стратегии оптимизации</button>
+    {% endif %}
+  </form>
+</section>
+{% else %}
+<section class="pane"><form method="get" class="actions">
+<label>Базовый запуск<select name="a" required><option value="">Выберите запуск</option>{% for x in runs %}<option value="{{ x.pk }}" {% if x.pk == a.pk %}selected{% endif %}>№{{ x.pk }} · {{ x.scenario.name }} · {{ x.horizon }} с</option>{% endfor %}</select></label>
+<label>Альтернатива<select name="b" required><option value="">Выберите запуск</option>{% for x in runs %}<option value="{{ x.pk }}" {% if x.pk == b.pk %}selected{% endif %}>№{{ x.pk }} · {{ x.scenario.name }} · {{ x.horizon }} с</option>{% endfor %}</select></label>
+<button class="primary">Сравнить</button>{% if b %}<a class="btn" href="{% url 'editor' b.scenario.pk %}">Открыть настройки альтернативы</a>{% endif %}</form></section>
+{% endif %}
+{% if b.result.manual_change %}
+<p class="notice"><b>Проверка технологии:</b> {{ b.result.manual_change.label }}. {{ b.result.manual_change.method }}. Основание: {{ b.result.manual_change.basis }}. Разница характеризует изменение времени, а не стоимость внедрения.</p>
+{% endif %}
+{% if rows %}
+{% if mixed_engine %}<p class="notice warn">Запуски сделаны разными версиями движка. Пересчитайте старый запуск перед сравнением.</p>{% endif %}
+{% if not comparable %}<p class="notice warn">Горизонт расчёта или план различается. Разница не измеряет эффект одного изменения.</p>{% endif %}
+<section class="pane scroll compare-results" tabindex="0" role="region" aria-label="Таблица сравнения сценариев">
+<table><thead><tr><th>Показатель</th><th><a href="{% url 'dashboard' a.pk %}"><span class="desktop-caption">Базовый</span><span class="mobile-caption">База</span> №{{ a.pk }}</a></th>
+<th>{% if not preview %}<a href="{% url 'dashboard' b.pk %}">{% endif %}<span class="desktop-caption">Альтернатива</span><span class="mobile-caption">Вариант</span>{% if not preview %} №{{ b.pk }}</a>{% endif %}</th><th>Разница</th></tr></thead>
+<tbody>{% for name,x,y,d in rows %}<tr><th scope="row">{{ name }}</th><td>{{ x|default_if_none:"—" }}</td><td>{{ y|default_if_none:"—" }}</td><td>{% if d > 0 %}+{% endif %}{{ d|default_if_none:"—" }}</td></tr>{% endfor %}</tbody></table>
+{% if preview and preview.matched %}<p>Время прохождения по первым сопоставимым приёмкам ({{ preview.matched_n }} пар): {{ preview.matched.0 }} → {{ preview.matched.1 }} с. В таблице приведены средние значения по всему запуску.</p>{% endif %}
+</section>
+{% else %}<p class="muted">Создайте альтернативу в конструкторе и выполните оба расчёта с одинаковыми условиями.</p>{% endif %}
+{% endblock %}

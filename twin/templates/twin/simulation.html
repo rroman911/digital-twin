@@ -1,0 +1,11 @@
+{% extends "twin/base.html" %}
+{% block content %}
+<div class="pagehead"><div><h1>Настройка симуляции</h1><p>{{ s.name }} · расчёт дискретных событий</p></div><a class="btn" href="{% url 'editor' s.pk %}">В конструктор</a></div>
+<div class="split"><section class="pane"><h2>Параметры эксперимента</h2><form method="post">{% csrf_token %}<div class="fields"><label>Продолжительность, с<input type="number" name="horizon" min="1" max="86400" value="{{ horizon }}" required></label><label>План выпуска, шт.<input type="number" name="target" min="1" max="20000" value="{{ target }}" required></label></div>
+<p class="notice">Движок перескакивает к ближайшему событию и обновляет запас, ресурс или состояние партии. Приёмки в момент окончания смены считаются; новые операции не стартуют.</p><button class="primary">Запустить симуляцию</button></form></section>
+<section class="pane"><h2>Проверка модели</h2>{% if errors or repairs %}<div class="notice warn" role="alert"><b>Требуется исправление</b><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}{% for message,url in repairs %}<li><a href="{{ url }}">{{ message }} · Исправить →</a></li>{% endfor %}</ul></div>{% else %}<p class="notice good">Модель готова к расчёту.</p>{% endif %}
+<p>Узлы: {{ s.config.nodes|length }} · потоки: {{ s.config.flows|length }} · ресурсы: {{ s.config.resources|length }}</p><p class="muted">Сохраняется снимок сценария и результат. Позднейшее редактирование не изменит историю.</p></section></div>
+<section class="pane"><h2>История запусков</h2><div class="scroll"><table><thead><tr><th>Сценарий</th><th>Горизонт</th><th>Выпуск</th><th>Результат</th></tr></thead><tbody>
+{% for r in runs %}<tr><td>{{ r.scenario.name }} <small>№{{ r.pk }}</small></td><td>{{ r.horizon }} с</td><td>{{ r.result.accepted }} шт.</td><td><a href="{% url 'dashboard' r.pk %}">Открыть →</a></td></tr>{% empty %}<tr><td colspan="4">Запусков пока нет.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

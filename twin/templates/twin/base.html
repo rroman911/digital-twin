@@ -1,0 +1,15 @@
+{% load static %}
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{% block title %}Digital Twin{% endblock %}</title><link rel="stylesheet" href="{% static 'twin/product.css' %}"></head>
+<body>{% if request.user.is_authenticated %}
+<div class="layout"><aside class="sidebar">
+<a class="brand" href="{% url 'index' %}"><span class="mark">DT</span><span><b>Digital Twin</b><small>Производственная аналитика</small></span></a>
+<div class="navcap">РАБОЧАЯ ОБЛАСТЬ</div>
+<nav><a class="{% if active == 'index' %}on{% endif %}" href="{% url 'index' %}"><span>▤</span> Мои модели</a>
+{% if s %}<a class="{% if active == 'editor' %}on{% endif %}" href="{% url 'editor' s.pk %}"><span>◇</span> Конструктор</a>
+<a class="{% if active == 'simulation' %}on{% endif %}" href="{% url 'simulation' s.pk %}"><span>▷</span> Симуляция</a>
+<a class="{% if active == 'dashboard' %}on{% endif %}" href="{% url 'latest' s.pk %}"><span>▥</span> Аналитика</a>
+<a class="{% if active == 'compare' %}on{% endif %}" href="{% url 'compare' s.pk %}"><span>⇄</span> Сценарии</a>{% else %}
+<div class="navdisabled">◇ Конструктор<br>▷ Симуляция<br>▥ Аналитика<br>⇄ Сценарии</div>{% endif %}</nav>
+<div class="profile"><span class="avatar">{% if demo_guest %}Г{% else %}{{ request.user.username|slice:":1"|upper }}{% endif %}</span><div><b>{% if demo_guest %}Гость{% else %}{{ request.user.username }}{% endif %}</b><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link">Выйти</button></form></div></div></aside>
+<div class="workspace"><header class="topbar"><span>Рабочая область / {% if p %}{{ p.name }}{% else %}Производственные модели{% endif %}</span><span class="badge blue">{% if demo_guest %}ДЕМО{% else %}РАБОЧАЯ ОБЛАСТЬ{% endif %}</span></header>
+<main>{% endif %}{% block content %}{% endblock %}{% if request.user.is_authenticated %}</main><footer>Digital Twin · УГНТУ / TOP-IT</footer></div></div>{% endif %}{% block scripts %}{% endblock %}</body></html>

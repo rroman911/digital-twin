@@ -1,0 +1,26 @@
+<article class="opt-variant">
+<div class="actions"><span class="badge blue">{{ v.family_label }}</span>{% if v.exclude %}<span class="badge amber">Вне ограничений</span>{% elif v.improves %}<span class="badge green">Лучше по цели</span>{% elif v.no_extra_effect %}<span class="badge amber">Нет подтверждённого эффекта от сочетания</span>{% elif v.tradeoff %}<span class="badge amber">Цель лучше, выпуск ниже</span>{% else %}<span class="badge amber">Цель не улучшилась</span>{% endif %}</div>
+<h3>{{ v.label }}</h3>
+<p><b>Что увидели:</b> {{ v.evidence }}</p>
+<p><b>Что изменить:</b> {{ v.basis }}</p>
+{% if v.exclude %}<p class="notice warn">{{ v.exclude|join:"; " }}.</p>{% endif %}
+<div class="opt-kpis">
+<span><b>Выпуск</b> {{ report.base.accepted }} → <strong>{{ v.result.accepted }} шт.</strong></span>
+<span><b>Прибыль</b> {{ report.base.profit }} → <strong>{{ v.result.profit }} ₽</strong></span>
+<span><b>ВПП{% if objective == "time" %} по первым приёмкам{% endif %}</b> {% if objective == "time" %}{% if v.matched %}{{ v.matched.0 }} → <strong>{{ v.matched.1 }} с</strong>{% else %}<strong>—</strong>{% endif %}{% else %}{{ report.base.vpp|default_if_none:"—" }} → <strong>{{ v.result.vpp|default_if_none:"—" }} с</strong>{% endif %}</span>
+{% if v.first != report.baseline_first %}<span><b>Первая приёмка</b> {{ report.baseline_first|default_if_none:"нет" }} → <strong>{% if v.first is not None %}{{ v.first }} с{% else %}нет{% endif %}</strong></span>{% endif %}
+</div>
+<details><summary>Подробности: расчёт и контрольные прогоны</summary>
+<div class="scroll"><table><thead><tr><th>Показатель</th><th>База</th><th>Вариант</th><th>Разница</th></tr></thead><tbody>
+{% for name,b,a,d in v.values %}<tr><th>{{ name }}</th><td>{{ b|default_if_none:"—" }}</td><td>{{ a|default_if_none:"—" }}</td><td>{% if d > 0 %}+{% endif %}{{ d|default_if_none:"—" }}</td></tr>{% endfor %}
+</tbody></table></div>
+<p>Первая приёмка: {{ report.baseline_first|default_if_none:"—" }} → {{ v.first|default_if_none:"—" }} с. Изделий с измеренным ВПП: {{ report.base.vpp_count }} → {{ v.vpp_count }}.
+{% if v.matched %}Сопоставимое ВПП ({{ v.matched_n }} пар приёмок): {{ v.matched.0 }} → {{ v.matched.1 }} с.{% endif %}
+{% if v.cut %}Время до одинакового выпуска ({{ v.same_count }} шт.): {{ v.cut.0 }} → {{ v.cut.1 }} с.{% endif %}</p>
+{% if v.controls %}<p><b>Контрольные прогоны, чтобы разделить эффекты:</b></p><ul>{% for name,qty,first in v.controls %}<li>{{ name }}: {{ qty }} шт.; первая приёмка {{ first|default_if_none:"—" }} с.</li>{% endfor %}</ul>{% endif %}
+{% if v.effects %}<p><b>Как изменились посты:</b></p><ul>{% for name,qb,qa,ib,ia in v.effects %}<li>{{ name }}: средняя очередь {{ qb }} → {{ qa }}; простой {{ ib }} → {{ ia }} с.</li>{% endfor %}</ul>{% endif %}
+{% if v.flow_effects %}<p><b>Как изменились перевозки:</b></p><ul>{% for name,wb,wa,db,da in v.flow_effects %}<li>{{ name }}: среднее ожидание среди назначенных {{ wb|default_if_none:"—" }} → {{ wa|default_if_none:"—" }} с; доставок {{ db }} → {{ da }}.</li>{% endfor %}</ul>{% endif %}
+</details>
+<p class="small"><b>Перед внедрением:</b> {{ v.practical }}</p>
+<form method="post" class="actions">{% csrf_token %}<input type="hidden" name="objective" value="{{ objective }}"><input type="hidden" name="extra_cost" value="{{ raw_cost }}">{% if no_new_staff %}<input type="hidden" name="no_new_staff" value="1">{% endif %}<button class="primary" name="compare_choice" value="{{ v.choice }}">Сравнить с базовым сценарием</button><button name="choice" value="{{ v.choice }}">Сохранить сценарий и расчёт</button></form>
+</article>

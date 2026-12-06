@@ -1,0 +1,14 @@
+{% extends "twin/base.html" %}
+{% block content %}
+<div class="pagehead"><div><h1>Мои модели</h1><p>Создавайте, открывайте и копируйте производственные модели.</p></div><a class="btn primary" href="#new">＋ Новая модель</a></div>
+<div class="secthead"><b>Все модели</b><span class="badge blue">{{ projects|length }}</span></div><div class="modelgrid">
+{% for item in projects %}<section class="pane model-card"><span class="badge blue">Производственная модель</span><h2>{{ item.name }}</h2><p class="muted">Изменено {{ item.updated|date:"d.m.Y H:i" }}</p><div class="modelinfo"><b>{{ item.scenarios.count }}</b><span>сценариев</span></div>
+<div class="actions"><form method="post" action="{% url 'choose_project' item.pk %}">{% csrf_token %}<button class="primary">Открыть модель</button></form>
+<form method="post" action="{% url 'project_action' item.pk 'copy' %}">{% csrf_token %}<button>Копировать</button></form>
+<details class="delete"><summary class="btn">Удалить</summary><form method="post" action="{% url 'project_action' item.pk 'delete' %}">{% csrf_token %}<p>Удалить модель, сценарии и историю расчётов?</p><button class="danger">Подтвердить удаление</button></form></details></div></section>
+{% empty %}<p class="muted">У вас пока нет моделей.</p>{% endfor %}</div>
+<section class="pane" id="new"><h2>Начните с собственной модели</h2><p class="muted">Добавьте узлы и связи самостоятельно или создайте независимую копию примера.</p>
+<form class="actions" method="post" action="{% url 'create' %}">{% csrf_token %}<input aria-label="Название новой модели" name="name" maxlength="100" placeholder="Например, линия розлива"><button class="primary">Создать пустую модель</button></form>
+<div class="actions preset-actions"><form method="post" action="{% url 'create' %}">{% csrf_token %}<button name="preset" value="venio">Шаблон: VENIO-C</button> <button name="preset" value="pack">Шаблон: упаковочная линия</button></form></div>
+</section>
+{% endblock %}

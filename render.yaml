@@ -1,0 +1,18 @@
+# Free demonstration only. No local/team database is shipped.
+# A managed PostgreSQL URL can be set separately in the Render dashboard.
+services:
+  - type: web
+    name: digital-twin-demo
+    runtime: python
+    plan: free
+    buildCommand: bash scripts/build_hosted.sh
+    startCommand: bash scripts/start_hosted.sh
+    healthCheckPath: /
+    autoDeployTrigger: "off"
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_ALLOW_EPHEMERAL_SQLITE
+        value: "1"
+      - key: DJANGO_DEMO
+        value: "1"

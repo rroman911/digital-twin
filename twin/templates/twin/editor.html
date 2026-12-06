@@ -1,0 +1,17 @@
+{% extends "twin/base.html" %}{% load static %}
+{% block content %}
+<div class="pagehead"><div><h1>Конструктор</h1><p>{{ p.name }} · {{ s.name }} · редакция {{ s.revision }}</p></div><a class="btn" href="{{ simulation_url }}">К симуляции →</a></div>
+{% if issues %}<div class="notice warn" role="alert"><b>Проверьте модель</b><p>Первое поле с ошибкой открывается автоматически. Чтобы перейти к другой ошибке, нажмите на неё.</p><ul>{% for issue in issues %}<li>{% if issue.tab %}<button type="button" class="link repair-link" data-repair="{{ forloop.counter0 }}">{{ issue.message }}</button>{% else %}{{ issue.message }}{% endif %}</li>{% endfor %}</ul></div>{% endif %}
+{{ issues|json_script:"repair-issues" }}{{ focus|json_script:"repair-focus" }}
+{% if note %}<p class="notice good">{{ note }}</p>{% endif %}
+<section class="pane scenario-bar"><label>Сценарий <select id="choose"><option value="">Выберите сценарий</option>{% for sc in p.scenarios.all %}<option value="{% url 'editor' sc.pk %}" {% if sc.pk == s.pk %}selected{% endif %}>{{ sc.name }}</option>{% endfor %}</select></label>
+<form method="post" action="{% url 'clone' s.pk %}">{% csrf_token %}<div class="actions"><input name="name" aria-label="Название альтернативы" placeholder="Название альтернативы"><button>Копировать сценарий</button></div></form></section>
+<form method="post" id="editor-form" data-dirty="{% if request.method == 'POST' %}1{% else %}0{% endif %}">{% csrf_token %}<input type="hidden" name="revision" value="{{ s.revision }}"><input type="hidden" name="config" id="config">
+<div class="pane"><div class="actions settings-line"><label>Модель<input name="project_name" value="{{ p.name }}" required maxlength="100"></label><label>Сценарий<input name="scenario_name" value="{{ s.name }}" required maxlength="100"></label><div class="actions push editor-actions-desktop"><button name="cmd" value="check">Проверить</button><button name="cmd" value="save" class="primary">Сохранить</button></div></div></div>
+<div class="editor-actions-mobile" aria-label="Действия с моделью"><button name="cmd" value="check">Проверить</button><button name="cmd" value="save" class="primary">Сохранить</button></div>
+<section class="pane editorpane"><div class="tabs" role="group" aria-label="Разделы конструктора">
+<button type="button" class="tab selected" data-tab="graph">Процесс</button><button type="button" class="tab" data-tab="materials">Материалы</button><button type="button" class="tab" data-tab="resources">Ресурсы</button><button type="button" class="tab" data-tab="stocks">Запасы</button><button type="button" class="tab" data-tab="flows">Потоки и логистика</button><button type="button" class="tab" data-tab="finance">Затраты</button></div>
+<div id="editor-message" class="sr" role="status"></div><div id="editor-root"></div></section>
+</form>
+{{ config|json_script:"initial-config" }}
+{% endblock %}{% block scripts %}<script src="{% static 'twin/map_navigation.js' %}" defer></script><script src="{% static 'twin/editor.js' %}" defer></script>{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "twin/base.html" %}{% load static l10n %}
+{% block content %}
+<div class="pagehead"><div><h1>Аналитика производства</h1><p>{{ s.name }} · запуск №{{ run.pk }} · {{ run.horizon }} с · план {{ run.target }} шт.</p></div><div class="actions">{% if visual.spaghetti.available %}<a class="btn" href="#spaghetti">К диаграмме спагетти ↓</a>{% endif %}<a class="btn" id="journal-jump" href="#journal">К полному журналу ↓</a>{% if not outdated %}<a class="btn primary" href="{% url 'improve' run.pk %}">Стратегия оптимизации</a>{% endif %}</div></div>
+{% if outdated %}<div class="notice warn"><p>Этот результат рассчитан старой версией двигателя. Он сохранён для истории. Пересчитайте тот же снимок, чтобы сравнивать его с новыми запусками.</p><form method="post" action="{% url 'rerun' run.pk %}">{% csrf_token %}<button>Пересчитать этот снимок</button></form></div>{% endif %}
+{% if r.manual_change %}
+<p class="notice"><b>Проверка технологии:</b> {{ r.manual_change.label }}. {{ r.manual_change.method }}. Основание времени: {{ r.manual_change.basis }}.</p>
+{% endif %}
+{% if old %}<p class="notice warn">Исторический запуск: результат рассчитан для редакции {{ run.revision }}.</p>{% endif %}
+{% if run.snapshot.origin != "actual" %}<p class="notice warn">Модель содержит нормативные или условные параметры. Результат не является замером производства.</p>{% endif %}
+<div class="metrics">
+<div class="pane metric"><span>Принятый выпуск</span><strong>{{ r.accepted }} / {{ run.target }}</strong><small>{{ r.plan }}% плана</small></div>
+<div class="pane metric"><span>Среднее ВПП</span><strong>{{ r.vpp|default_if_none:"—" }} с</strong><small>По принятым изделиям</small></div>
+<div class="pane metric"><span>Производительность</span><strong>{{ r.rate }}</strong><small>шт./ч · такт {{ r.takt }} с</small></div>
+<div class="pane metric"><span>Себестоимость единицы</span><strong>{{ r.unit|default_if_none:"—" }} ₽</strong><small>Затраты {{ r.cost }} ₽</small></div>
+<div class="pane metric"><span>Стоимость НЗП</span><strong>{{ r.wip_value }} ₽</strong><small>Запас в процессе и пути</small></div>
+<div class="pane metric"><span>Финансовый результат</span><strong>{{ r.profit }} ₽</strong><small>Выручка {{ r.revenue }} ₽</small></div>
+</div>
+{% include "twin/analytics_congestion.html" %}
+<section class="pane" id="journal"><h2>Журнал событий</h2><p>{{ r.diagnostic }} Брак: {{ r.rejected }}. Событий: {{ r.events }}{% if r.events > 12000 %} (в журнале первые 12 000){% endif %}.</p>
+<div class="notice"><b>Как читать:</b> время отсчитывается от начала смены. «Событие» показывает тип действия, а «Что произошло» описывает узел, ресурс или материал. Строки с одинаковым временем идут в порядке обработки, без паузы между ними. «Ожидание» объясняет причину простоя.</div>
+<div class="trace-control"><button id="prev" type="button">← Назад</button><button id="next" type="button" class="primary">Следующее событие →</button><input id="trace-range" aria-label="Номер события" type="range"><span id="trace-count"></span></div><p id="trace-line" class="step-line" aria-live="polite"></p>
+<details id="trace-details"><summary>Полный журнал</summary><label>Фильтр по событию или узлу<input id="trace-filter" placeholder="Например, ожидание"></label><div class="scroll log"><table><thead><tr><th>Время, с</th><th>Событие</th><th>Что произошло</th></tr></thead><tbody id="trace-body"></tbody></table></div></details>
+{{ r.log|json_script:"trace-data" }}</section>
+<div class="split equal"><section class="pane"><h2>Выполнение заказа</h2><svg id="chart" class="chart" viewBox="0 0 640 230" role="img" aria-label="График накопленного выпуска"></svg>{{ r.acceptance|json_script:"acceptances" }}<data id="chart-data" data-horizon="{{ run.horizon }}" data-target="{{ run.target }}"></data></section>
+<section class="pane"><h2>Загрузка рабочих мест</h2>{% for x in r.station %}<div class="bar-row"><span>{{ x.name }}</span><progress max="100" value="{{ x.util|unlocalize }}"></progress><b>{{ x.util }}%</b></div>{% endfor %}</section></div>
+{% include "twin/analytics_spaghetti.html" %}
+{% if flows %}<details class="pane"><summary>Заявки и ожидание по каждой перевозке</summary>
+<p>«Не назначено» и «В работе» показывают состояние на конец смены. Среднее и максимальное ожидание считаются только по назначенным заявкам, от создания заявки до начала рейса.</p>
+<div class="scroll"><table><thead><tr><th>Откуда → куда</th><th>Заявок</th><th>Доставлено</th><th>Не назначено</th><th>В работе</th><th>Ожидание среднее / макс., с</th></tr></thead><tbody>
+{% for name,f in flows %}<tr><th>{{ name }}</th><td>{{ f.requested }}</td><td>{{ f.delivered }}</td><td>{{ f.pending }}</td><td>{{ f.active }}</td><td>{{ f.wait|default_if_none:"—" }} / {% if f.assigned %}{{ f.max_wait }}{% else %}—{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></details>{% endif %}
+<details class="pane"><summary>Ресурсы и конечные запасы</summary>
+{% for x in r.resource %}<p>{{ x.name }}: {{ x.util }}% загрузки, {{ x.idle }} ед.·с простоя</p>{% endfor %}
+{% for k,v in r.stocks.items %}{% if v %}<p><b>{{ k }}:</b> {% for m,q in v.items %}{{ m }} = {{ q }}{% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}{% endfor %}</details>
+{% endblock %}{% block scripts %}<script src="{% static 'twin/results.js' %}" defer></script><script src="{% static 'twin/map_navigation.js' %}" defer></script><script src="{% static 'twin/analysis_maps.js' %}" defer></script>{% endblock %}

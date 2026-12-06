@@ -1,0 +1,19 @@
+{% extends "twin/base.html" %}
+{% block content %}
+<div class="login-layout">
+  <div class="login-splash">
+    <div class="brand"><span class="mark">DT</span><span><b>Digital Twin</b><small>УГНТУ / TOP-IT</small></span></div>
+    <div class="login-pitch"><h1>Проверьте улучшение до внедрения</h1>
+      <p>Веб-приложение моделирует производство, показывает очереди и маршруты логиста, сравнивает варианты при одинаковых условиях.</p>
+    </div>
+  </div>
+  <div class="login-center">
+    <section class="pane login-box">
+      <h2>Открыть демо</h2>
+      <p>Начните с результата VENIO-C. Откройте диаграмму спагетти или в «Стратегии оптимизации» сравните улучшение с базовым запуском.</p>
+      <form method="post">{% csrf_token %}<button class="primary">Попробовать без регистрации</button></form>
+      <p class="small">Данные условные. У каждого посетителя своя временная копия. Не вводите личные или производственные данные.</p>
+    </section>
+  </div>
+</div>
+{% endblock %}

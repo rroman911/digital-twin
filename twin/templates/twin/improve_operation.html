@@ -1,0 +1,18 @@
+{% if trial.operations %}
+<details class="pane" id="operation-trial"{% if trial.is_bound %} open{% endif %}>
+  <summary>Проверить другой способ выполнения операции</summary>
+  <p>Например, для ручной закрутки можно сравнить вариант с шуруповёртом. Возьмите полный цикл, включая установку детали и контроль. Без замера укажите условное время и так его и назовите.</p>
+  <form method="post" action="{% url 'improve' run.pk %}#operation-trial">
+    {% csrf_token %}
+    <input type="hidden" name="objective" value="{{ objective }}">
+    {{ trial.non_field_errors }}
+    <div class="split equal">
+    {% for field in trial %}
+      <div><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>
+    {% endfor %}
+    </div>
+    <p class="small">Пересчитается только время выбранной операции. Число ресурсов, параметры качества, цены и ставки останутся прежними. Если для внедрения меняются и они, задайте их отдельно в конструкторе.</p>
+    <button class="primary" name="manual_action" value="compare">Проверить способ и сравнить с базой</button>
+  </form>
+</details>
+{% endif %}

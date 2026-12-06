@@ -1,0 +1,45 @@
+{% extends "twin/base.html" %}
+{% block content %}
+<div class="pagehead"><div><h1>Стратегия оптимизации</h1><p>Базовый запуск №{{ run.pk }} · {{ run.horizon }} с · план {{ run.target }} шт.</p></div><a class="btn" href="{% url 'dashboard' run.pk %}">Назад к аналитике</a></div>
+<section class="pane"><h2>Цель и ограничения</h2>
+<p>Сравниваем варианты на той же длительности и с тем же планом. Базовый сценарий не меняется.</p>
+{% if errors %}<div class="notice warn" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+<form method="post">{% csrf_token %}
+<div class="split equal"><label>Что оптимизировать<select name="objective" id="objective">{% for k,v in goals.items %}<option value="{{ k }}" data-rule="{{ v.rule }}" {% if k == objective %}selected{% endif %}>{{ v.name }}</option>{% endfor %}</select></label>
+<label>Лимит дополнительных затрат за прогон, ₽<input name="extra_cost" inputmode="decimal" value="{{ raw_cost }}" placeholder="Пусто = без лимита" maxlength="24"></label></div>
+<p class="notice" id="goal-rule">{{ goal.rule }}</p>
+<div class="actions"><label class="inline"><input type="checkbox" name="no_new_staff" value="1" {% if no_new_staff %}checked{% endif %}> Не увеличивать число ресурсов</label><button class="primary">Рассчитать варианты</button></div></form>
+<p class="small">Лимит действует на затраты, которые учитывает модель. Стоимость внедрения и покупки оборудования вводится отдельно в вашу оценку.</p></section>
+{% include "twin/improve_operation.html" %}
+{% if report %}
+<section class="pane"><h2>Тактический анализ</h2>
+<p><b>{{ report.base.accepted }} шт.</b> принято из {{ run.target }} · прибыль <b>{{ report.base.profit }} ₽</b> · среднее ВПП <b>{{ report.base.vpp|default_if_none:"—" }} с</b> (изделий с ВПП: {{ report.base.vpp_count }}) · первая приёмка <b>{{ report.baseline_first|default_if_none:"—" }} с</b>.</p>
+{% if run.snapshot.origin != "actual" %}<p class="notice warn">Данные условные или нормативные. Цифры относятся к симуляции, не к измеренному результату цеха.</p>{% endif %}
+{% if report.findings %}<details><summary>Наблюдения из базового прогона</summary><ul class="opt-findings">{% for f in report.findings %}<li><strong>{{ f.title }}</strong> <span class="badge blue">{{ f.kind }}</span><br>{{ f.detail }}</li>{% endfor %}</ul></details>{% endif %}
+{% if report.operation_checks %}
+<details><summary>Что замерить на операциях</summary>
+<ul class="opt-findings">{% for op in report.operation_checks %}
+<li><strong>{{ op.name }}</strong>: цикл {{ op.seconds }} с; загрузка {{ op.util }}%; готовых партий в очереди: в среднем {{ op.queue }}, пик {{ op.peak }} Замерьте цикл с конкретным способом работы: например, с электроинструментом вместо ручной операции, если это применимо. Проверьте качество и затраты. Проверьте новое время в разделе «Проверить другой способ выполнения операции».</li>
+{% endfor %}</ul></details>
+{% endif %}
+<p class="small">Очередь и загрузка указывают, что проверить, но не доказывают, что пост сдерживает выпуск. Время операции не меняется автоматически: логистика влияет на ожидание деталей, а не на скорость обработки.</p>
+</section>
+<section class="pane"><h2>Результаты: {{ report.goal.name|lower }}</h2>
+<p>Цель улучшилась без нарушения ограничений в {{ report.positive }} из {{ report.eligible }} рассчитанных вариантов.</p>
+{% if report.excluded or report.skipped or report.untried %}<details><summary>Ограничения поиска</summary><p>{% if report.excluded %} Не прошли ограничения: {{ report.excluded }}.{% endif %}{% if report.skipped %} Не рассчитаны из-за некорректных параметров или лимита событий: {{ report.skipped }}.{% endif %}{% if report.untried %} Остались за лимитом перебора: {{ report.untried }}.{% endif %}</p></details>{% endif %}
+{% if report.not_rankable %}<p class="notice warn">В базе нет среднего ВПП: ни у одного принятого изделия не измерена длительность. Сначала проверьте выпуск; сравнить время с отсутствующим показателем нельзя.</p>
+{% elif not report.featured %}<p class="notice warn">В проверенных вариантах цель не улучшилась при заданных условиях. Это не означает, что других вариантов нет. Раскройте проверенные варианты или замерьте другое изменение для своего сценария.</p>{% endif %}
+{% for v in report.featured %}{% include "twin/improve_variant.html" %}{% endfor %}
+{% if report.others %}<details><summary>Другие проверенные варианты ({{ report.others|length }})</summary>
+{% for v in report.others %}{% include "twin/improve_variant.html" %}{% endfor %}</details>{% endif %}
+{% if objective == "time" %}<p class="small">Для цели ВПП сопоставляются первые приёмки по порядковому номеру, если длительность посчитана в обоих прогонах. Это сравнение одинакового числа наблюдений, но не отслеживание тех же физических деталей. Средние за всю смену показаны отдельно.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script>
+const objective=document.getElementById("objective");
+objective.addEventListener("change",()=>{
+  document.getElementById("goal-rule").textContent=objective.selectedOptions[0].dataset.rule;
+  {% if report %}objective.form.requestSubmit();{% endif %}
+});
+</script>{% endblock %}

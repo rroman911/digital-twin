@@ -1,0 +1,8 @@
+{% extends "twin/base.html" %}
+{% block content %}
+<div class="login-layout"><div class="login-splash"><div class="brand"><span class="mark">DT</span><span><b>Digital Twin</b><small>УГНТУ / TOP-IT</small></span></div>
+<div class="login-pitch"><h1>Управляйте изменениями<br>до их внедрения.</h1><p>Моделируйте производственный процесс и сравнивайте сценарии на одной платформе.</p><div class="steps"><span>Материалы</span> → <span>Операции</span> → <span>Результат</span></div><div class="pitch-note">Модель → Симуляция → Анализ</div></div></div>
+<div class="login-center"><section class="pane login-box"><h2>{% if register %}Создать учётную запись{% else %}Вход в систему{% endif %}</h2><p class="muted">Рабочая область производственного аналитика.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}<button class="primary">{% if register %}Зарегистрироваться{% else %}Войти{% endif %}</button></form>
+<p>{% if register %}<a href="{% url 'login' %}">Уже есть учётная запись</a>{% else %}<a href="{% url 'register' %}">Создать учётную запись</a>{% endif %}</p></section></div></div>
+{% endblock %}
