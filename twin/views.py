@@ -18,6 +18,8 @@ from .demo import enabled as demo_enabled, bounded_workspace, is_guest
 from .analytics_visuals import visual_review
 from .optimize import GOALS, analyze
 from .strategy_forms import OperationTrial
+from .monthly import (comparison_month_context, month_form, month_values,
+                      monthly_shift_projection, stored_month_inputs)
 
 def bounded(val,max_len=100):
     return (val or "").strip()[:max_len]
@@ -167,9 +169,13 @@ def dashboard(request,pk):
     names={n["id"]:n["name"] for n in row.snapshot["nodes"]}
     flows=[(f'{names[f["src"]]} → {names[f["dst"]]}',result["flow_stats"][f["id"]])
            for f in row.snapshot["flows"] if f["id"] in result.get("flow_stats",{})]
+    projection_form=month_form(request.GET)
+    inputs=month_values(projection_form)
+    projection=monthly_shift_projection(result,inputs["month_shifts"]) if inputs else None
     return shell(request,"dashboard.html","dashboard",row.scenario.project,s=row.scenario,run=row,r=result,old=old,
                  outdated=result.get("engine")!=ENGINE_VERSION,
-                 visual=visual_review(row.snapshot,result,row.horizon),flows=flows)
+                 visual=visual_review(row.snapshot,result,row.horizon),flows=flows,
+                 month_form=projection_form,month=projection,month_inputs=inputs)
 
 
 @login_required
@@ -201,7 +207,9 @@ def comparison_rows(base_result, alternate_result):
         rows.append((name,x,y,round(y-x,2) if x is not None and y is not None else None))
     return rows
 
-def save_alternative(base, label, config, result):
+def save_alternative(base, label, config, result, month_inputs=None):
+    if month_inputs is not None:
+        result["monthly_assumptions"]={"base_run":base.pk, "fields":stored_month_inputs(month_inputs)}
     s=base.scenario
     for kind in ("scenarios","runs"):
         if (response:=bounded_workspace(s.project.owner,kind)) is not None: return response
@@ -225,7 +233,14 @@ def compare(request,pk):
     rows=comparison_rows(a.result,b.result) if a and b else []
     comparable=not(a and b and (a.horizon!=b.horizon or a.target!=b.target))
     mixed_engine=bool(a and b and a.result.get("engine")!=b.result.get("engine"))
-    return shell(request,"compare.html","compare",s.project,s=s,runs=runs[:100],a=a,b=b,rows=rows,comparable=comparable,mixed_engine=mixed_engine)
+    monthly={}
+    if a and b:
+        stored=b.result.get("monthly_assumptions") or {}
+        saved=stored.get("fields") if stored.get("base_run")==a.pk else None
+        monthly=comparison_month_context(request.GET,a.result,b.result,saved=saved,
+                                         allowed=comparable and not mixed_engine)
+    return shell(request,"compare.html","compare",s.project,s=s,runs=runs[:100],a=a,b=b,rows=rows,
+                 comparable=comparable,mixed_engine=mixed_engine,**monthly)
 
 @login_required
 @require_http_methods(["GET","POST"])
@@ -258,11 +273,14 @@ def improve(request,pk):
                 trial.add_error(None,str(ex))
             else:
                 proof={"label":label,"method":data["method"],"basis":dict(trial.fields["basis"].choices)[data["basis"]]}
-                if manual_action=="compare":
+                monthly=comparison_month_context(request.POST,base.result,complete)
+                inputs=month_values(monthly["month_form"])
+                if manual_action=="compare" or inputs is None:
                     return shell(request,"compare.html","compare",s.project,s=s,a=base,preview=proof,trial=trial,
-                                 rows=comparison_rows(base.result,complete),objective=objective,comparable=True)
+                                 rows=comparison_rows(base.result,complete),objective=objective,comparable=True,**monthly)
                 complete["manual_change"]=proof
-                return save_alternative(base,label,config,complete)
+                return save_alternative(base,label,config,complete,
+                                        inputs if monthly["month_form"].is_bound else None)
     elif request.method=="POST":
         raw_cost=request.POST.get("extra_cost","").strip()[:40]
         no_new_staff=request.POST.get("no_new_staff")=="1"
@@ -295,11 +313,14 @@ def improve(request,pk):
                 complete=run_model(config,base.horizon,base.target,include_log=compare_choice is None)
             except (BadModel,Limit) as ex:
                 return HttpResponseBadRequest(str(ex),content_type="text/plain; charset=utf-8")
-            if compare_choice is not None:
+            monthly=comparison_month_context(request.POST,base.result,complete)
+            inputs=month_values(monthly["month_form"])
+            if compare_choice is not None or inputs is None:
                 return shell(request,"compare.html","compare",s.project,s=s,a=base,preview=cand,
                              rows=comparison_rows(base.result,complete),objective=objective,
                              goal=GOALS[objective],raw_cost=raw_cost,no_new_staff=no_new_staff,
-                             comparable=True,mixed_engine=False)
-            return save_alternative(base,cand["label"],config,complete)
+                             comparable=True,mixed_engine=False,**monthly)
+            return save_alternative(base,cand["label"],config,complete,
+                                    inputs if monthly["month_form"].is_bound else None)
     return shell(request,"improve.html","compare",s.project,s=s,run=base,goals=GOALS,goal=GOALS[objective],
                  objective=objective,report=report,raw_cost=raw_cost,no_new_staff=no_new_staff,errors=errors,trial=trial)

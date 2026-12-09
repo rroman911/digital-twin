@@ -9,7 +9,7 @@
 <label>Лимит дополнительных затрат за прогон, ₽<input name="extra_cost" inputmode="decimal" value="{{ raw_cost }}" placeholder="Пусто = без лимита" maxlength="24"></label></div>
 <p class="notice" id="goal-rule">{{ goal.rule }}</p>
 <div class="actions"><label class="inline"><input type="checkbox" name="no_new_staff" value="1" {% if no_new_staff %}checked{% endif %}> Не увеличивать число ресурсов</label><button class="primary">Рассчитать варианты</button></div></form>
-<p class="small">Лимит действует на затраты, которые учитывает модель. Стоимость внедрения и покупки оборудования вводится отдельно в вашу оценку.</p></section>
+<p class="small">Лимит действует на затраты, которые учитывает модель. Чтобы учесть доплату логисту, обслуживание или покупку станка, откройте «Сравнить с базовым сценарием» у варианта и заполните месячную оценку.</p></section>
 {% include "twin/improve_operation.html" %}
 {% if report %}
 <section class="pane"><h2>Тактический анализ</h2>

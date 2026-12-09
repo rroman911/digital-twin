@@ -40,6 +40,28 @@ class VisualDiagnosticsTests(SimpleTestCase):
                          ("10,5 10,3 26,3 26,5", "D", 20, "Логист №1"))
         self.assertTrue(route["arrow"])
 
+    def test_spaghetti_reconstructs_order_and_keeps_parallel_logists_distinct(self):
+        snapshot = tc64()
+        snapshot["resources"][0]["qty"] = 2
+        result = run_model(snapshot, 90, 2)
+        trace = visual_review(snapshot, result, 90)["spaghetti"]["trace"]
+        self.assertEqual(trace["workers"], ["Логист №1", "Логист №2"])
+        legs = [(trace["routes"][route], worker, time) for route, worker, time in trace["legs"]]
+        self.assertEqual(legs, [
+            (["Старт", "A", False, 10], 0, 10),
+            (["A", "D", True, 20], 0, 32),
+            (["Старт", "B", False, 36], 1, 41),
+            (["B", "D", True, 10], 1, 53),
+        ])
+
+    def test_metric_scale_only_for_coordinates_and_uses_same_drawing_units(self):
+        snapshot = tc64()
+        manual = visual_review(snapshot, run_model(snapshot, 90, 2), 90)["spaghetti"]
+        self.assertIsNone(manual["scale_bar"])
+        snapshot.update(distance_mode="coordinates", units_per_meter=0.25)
+        coordinates = visual_review(snapshot, run_model(snapshot, 90, 2), 90)["spaghetti"]
+        self.assertEqual(coordinates["scale_bar"], {"meters": "200", "width": 50})
+
     def test_spaghetti_keeps_same_endpoints_and_distance_after_node_moves_only_in_new_run(self):
         snapshot = tc64()
         snapshot.update(distance_mode="coordinates", units_per_meter=1)
@@ -80,6 +102,13 @@ class VisualDiagnosticsTests(SimpleTestCase):
         self.assertTrue(any("РМ1" in f and "РМ2" in f for f in chosen))
         self.assertFalse(any("РМ9" in f for f in chosen))
         self.assertEqual(len([e for e in visual["layout"]["edges"] if e["wait"]]), 3)
+        nodes = {n["index"]: n for n in visual["nodes"]}
+        for alert in visual["transport_alerts"]:
+            origin = nodes[alert["index"]]
+            self.assertEqual(origin["id"], alert["src"])
+            self.assertIn(origin["status"], ("limit", "wait", "transport"))
+            self.assertTrue(origin["explanation"])
+
 
     def test_manual_detour_expands_both_maps_to_same_frame(self):
         snapshot = tc64()
@@ -123,6 +152,8 @@ class VisualDashboardTests(TestCase):
         response = self.get_dashboard(custom())
         self.assertContains(response, 'analysis-node node-limit" transform="translate(230,80)"')
         self.assertContains(response, 'Возможное узкое место')
+        self.assertContains(response, 'Пост занят 100% смены')
+        self.assertContains(response, 'Показать на карте ↑')
         self.assertContains(response, 'не участвовало в расчёте перевозок')
 
     def test_dashboard_exposes_route_directions_and_legend(self):
@@ -133,8 +164,13 @@ class VisualDashboardTests(TestCase):
         self.assertContains(response, 'A → D')
         self.assertContains(response, 'Логист №1')
         self.assertContains(response, 'Это не замер в цехе.')
+        self.assertContains(response, 'Линии построены по точкам')
+        self.assertContains(response, 'Пройти маршрут по шагам')
+        self.assertNotContains(response, 'class="spaghetti-scale"')
 
     def test_dashboard_marks_waiting_transport_arrows_and_explains_the_signal(self):
         response = self.get_dashboard(venio())
         self.assertContains(response, 'analysis-flow transport-wait')
         self.assertContains(response, 'Ожидание логиста')
+        self.assertContains(response, 'node-transport')
+        self.assertContains(response, 'Ждёт логиста')

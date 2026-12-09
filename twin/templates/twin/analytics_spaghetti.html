@@ -9,11 +9,78 @@
   {% endif %}
   {% else %}
   {% with map=visual.spaghetti %}
-  <p>Каждая линия — пройденный в симуляции путь по расположению узлов из сохранённого запуска, а не технологическая связь. Это не замер в цехе.</p>
-  {% if map.coordinates %}
-    <p class="muted">Расчёт по прямой: {{ map.scale }} ед. схемы на метр. Стены и обходы не учитываются.</p>
+  <p>Путь логистов на плане из сохранённого запуска. Это не замер в цехе.</p>
+  <div data-map-navigation="spaghetti">
+    {% include "twin/map_tools.html" %}
+    <div class="map-viewport" tabindex="0" role="region" aria-label="Прокрутка диаграммы спагетти">
+      <svg id="spaghetti-map" class="analysis-map spaghetti-map" viewBox="-78 -42 {{ map.width|unlocalize }} {{ map.height|unlocalize }}" role="img" aria-label="План рабочих мест со следом пройденных участков. Пробег по каждому маршруту указан ниже в таблице.">
+        {% if map.scale_bar %}
+        <g transform="translate(-49,-21)" class="spaghetti-scale" aria-hidden="true">
+          <path d="M0,-3 V3 M0,0 H{{ map.scale_bar.width|unlocalize }} M{{ map.scale_bar.width|unlocalize }},-3 V3"/>
+          <text x="0" y="13">{{ map.scale_bar.meters }} м</text>
+        </g>
+        {% endif %}
+        {% for n in visual.nodes %}
+          <g class="spaghetti-station" transform="translate({{ n.x|unlocalize }},{{ n.y|unlocalize }})">
+            <rect x="-18" y="-11" width="36" height="22" rx="3"/>
+            <title>{{ n.name }}</title>
+          </g>
+        {% endfor %}
+        {% for x in map.paths %}
+          <g class="spaghetti-leg leg-{% if x.loaded %}loaded{% else %}empty{% endif %}" data-leg-route="{{ x.index|unlocalize }}">
+            <title>{{ x.src }} → {{ x.dst }} · {% if x.loaded %}с грузом{% else %}без груза{% endif %} · проходов: {{ x.passages }}, {{ x.total }} м</title>
+            <polyline points="{{ x.points }}" stroke-width="{{ x.width|unlocalize }}" class="leg-path"/>
+            <polyline points="{{ x.arrow }}" class="leg-arrow"/>
+          </g>
+        {% endfor %}
+        <g data-trace-highlight aria-hidden="true"></g>
+        {% for n in visual.nodes %}
+          <g class="spaghetti-node" transform="translate({{ n.x|unlocalize }},{{ n.y|unlocalize }})">
+            <circle r="4"/>
+            <text x="0" y="-14">{{ n.short }}</text>
+            <title>{{ n.name }}</title>
+          </g>
+        {% endfor %}
+      </svg>
+    </div>
+  </div>
+  {% if map.trace.legs and not map.paths %}
+    <p class="notice">Участки завершены, но линии не видны: их начальная и конечная точки совпадают. Подробности ниже.</p>
+  {% endif %}
+  {% if map.trace.legs %}
+    <div class="analysis-legend">
+      <span><i class="legend-line solid" aria-hidden="true"></i> С грузом</span>
+      <span><i class="legend-line dashed" aria-hidden="true"></i> Без груза</span>
+      <span>Стрелка — направление. Толще линия — больше проходов.</span>
+    </div>
+    <div id="spaghetti-controls" hidden>
+      <div class="spaghetti-filter">
+        <label>Чей маршрут <select id="spaghetti-worker"><option value="all">Все логисты</option>
+          {% for w in map.workers %}<option value="{{ w.index|unlocalize }}">{{ w.name }}</option>{% endfor %}
+        </select></label>
+        <fieldset id="spaghetti-layers" class="spaghetti-layers">
+          <legend>Какие участки</legend>
+          <label><input type="radio" name="map_layer" value="all" checked> Все</label>
+          <label><input type="radio" name="map_layer" value="loaded"> С грузом</label>
+          <label><input type="radio" name="map_layer" value="empty"> Без груза</label>
+        </fieldset>
+      </div>
+      <div class="spaghetti-trace">
+        <button id="spaghetti-toggle-trace" type="button" aria-controls="spaghetti-trace-step" aria-expanded="false">Пройти маршрут по шагам</button>
+        <output id="spaghetti-filter-count" aria-live="polite"></output>
+        <div id="spaghetti-trace-step" hidden>
+          <div class="trace-control">
+            <button type="button" data-trace-prev>← Предыдущий участок</button>
+            <button type="button" data-trace-next>Следующий участок →</button>
+            <input id="spaghetti-step-range" type="range" min="1" value="1" aria-label="Номер участка маршрута">
+          </div>
+          <p id="spaghetti-step-line" class="step-line" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+    {{ map.trace|json_script:"spaghetti-trace-data" }}
   {% else %}
-    <p class="muted">Пути показаны по заданным точкам, метраж берётся из настройки маршрутов и не вычисляется по длине линии на экране.</p>
+    <p class="notice">Нет завершённых участков: логист не успел дойти до следующего узла за этот запуск.</p>
   {% endif %}
   <div class="analysis-spaghetti-kpis">
     <div><small>Без груза</small><strong>{{ map.empty.total }} м</strong><small>Участков: {{ map.empty.count }}</small></div>
@@ -21,50 +88,19 @@
     {% if map.empty_share != None %}<div><small>Доля пустого пробега</small><strong>{{ map.empty_share }}%</strong></div>{% endif %}
     <div><small>Доставок с разгрузкой</small><strong>{{ r.trips }}</strong></div>
   </div>
+  {% if map.coordinates %}
+    <p class="muted">Маршруты считаются по прямой: {{ map.scale }} ед. схемы на метр. Стены и обходы не заданы.</p>
+  {% else %}
+    <p class="muted">Линии построены по точкам, заданным в настройках маршрутов. Метраж берётся оттуда же и может отличаться от длины линии на экране.</p>
+  {% endif %}
+  <p class="muted">Учитываются участки, завершённые до конца смены включительно, даже если разгрузка ещё шла. Расстояние незавершённых участков не добавляется.</p>
   {% if map.top_empty %}
   <p class="notice"><b>Где проверить пустой пробег:</b> {{ map.top_empty.src }} → {{ map.top_empty.dst }}: {{ map.top_empty.total }} м без груза; проходов: {{ map.top_empty.passages }}. Проверьте, можно ли обслужить следующую заявку ближе к месту разгрузки или изменить маршрут. Влияние на выпуск нужно проверить отдельным прогоном.</p>
   {% endif %}
-  {% if map.paths %}
-    <div class="analysis-legend">
-      <span><i class="legend-line solid"></i> С грузом</span>
-      <span><i class="legend-line dashed"></i> Без груза</span>
-      <span>Стрелка показывает направление. Толще линия — больше проходов по тому же маршруту. Разные маршруты могут пересекаться или идти по общей линии.</span>
-    </div>
-    <fieldset id="spaghetti-layers" class="spaghetti-layers" hidden>
-      <legend>Что показать на карте</legend>
-      <label><input type="radio" name="map_layer" value="all" checked> Все участки</label>
-      <label><input type="radio" name="map_layer" value="loaded"> С грузом</label>
-      <label><input type="radio" name="map_layer" value="empty"> Без груза</label>
-    </fieldset>
-  {% else %}
-    <p class="notice">Нет участков с видимой длиной за этот запуск: движение не успело завершиться или узлы расположены в одной точке.</p>
-  {% endif %}
-  <div data-map-navigation="spaghetti">
-    <p class="map-mobile-hint">Увеличьте схему и листайте её пальцем.</p>
-    {% include "twin/map_tools.html" %}
-    <div class="map-viewport" tabindex="0" role="region" aria-label="Прокрутка диаграммы спагетти">
-  <svg id="spaghetti-map" class="analysis-map spaghetti-map" viewBox="-78 -42 {{ map.width|unlocalize }} {{ map.height|unlocalize }}" role="img" aria-label="Схема движения логистов; маршруты и пробег перечислены в таблице">
-    {% for x in map.paths %}
-      <g class="spaghetti-leg leg-{% if x.loaded %}loaded{% else %}empty{% endif %}">
-        <title>{{ x.src }} → {{ x.dst }} · {% if x.loaded %}с грузом{% else %}без груза{% endif %} · проходов: {{ x.passages }}, {{ x.total }} м</title>
-        <polyline points="{{ x.points }}" stroke-width="{{ x.width|unlocalize }}" class="leg-path"/>
-        <polyline points="{{ x.arrow }}" class="leg-arrow"/>
-      </g>
-    {% endfor %}
-    {% for n in visual.nodes %}
-      <g class="spaghetti-node" transform="translate({{ n.x|unlocalize }},{{ n.y|unlocalize }})">
-        <circle r="5"/>
-        <text x="0" y="-11">{{ n.short }}</text>
-        <title>{{ n.name }}</title>
-      </g>
-    {% endfor %}
-  </svg>
-    </div>
-  </div>
-  <p class="muted">Учитываются участки, завершённые до конца смены включительно, даже если разгрузка ещё шла. Расстояние незавершённых участков не добавляется.</p>
   {% if map.rows %}
   <details>
-    <summary>Маршруты по пробегу ({{ map.rows|length }})</summary>
+    <summary>Все маршруты смены по пробегу ({{ map.rows|length }})</summary>
+    <p class="muted">Фильтры меняют только карту и просмотр по шагам.</p>
     <div class="scroll"><table><thead><tr><th>Откуда → куда</th><th>Движение</th><th>Кто прошёл</th><th>Проходов</th><th>Один проход, м</th><th>Суммарно, м</th></tr></thead><tbody>
     {% for x in map.rows %}
       <tr><th scope="row">{{ x.src }} → {{ x.dst }}</th><td>{% if x.loaded %}С грузом{% else %}Без груза{% endif %}</td><td>{{ x.workers|default:"—" }}</td><td>{{ x.passages }}</td><td>{{ x.meters }}</td><td>{{ x.total }}</td></tr>

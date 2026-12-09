@@ -136,3 +136,42 @@ table{width:100%;border-collapse:collapse;font-size:.86rem}th,td{text-align:left
  .compare-results th,.compare-results td{white-space:normal;overflow-wrap:anywhere}
  .chart text{font-size:20px}
 }
+
+/* Diagnostics: each card says what to look for; the same meaning is printed inside its map node. */
+.congestion-findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;padding:0;margin:12px 0}
+.congestion-diagnosis{min-width:0;padding:13px;border:1px solid #deb06b;border-left:4px solid #af690e;border-radius:8px;background:#fff9ed;overflow-wrap:anywhere}
+.congestion-diagnosis.diagnosis-limit{border-color:#e1999a;border-left-color:#991d2b;background:#fff2f3}
+.congestion-diagnosis h3{margin:5px 0 0;font-size:1rem}
+.congestion-diagnosis p{margin:7px 0 9px}
+.congestion-focus{font-size:.8rem}
+.analysis-node.node-limit rect{fill:#9d2030;stroke:#701423;stroke-width:2}
+.analysis-node.node-limit text{fill:white}
+.analysis-node.node-wait rect,.analysis-node.node-transport rect{fill:#ffd17d;stroke:#7d4606;stroke-width:2}
+.analysis-node.node-wait text,.analysis-node.node-transport text{fill:#492600}
+.analysis-node .node-state{font-size:10px;font-weight:800}
+.analysis-node.node-focused rect{stroke:#172439;stroke-width:4;filter:drop-shadow(0 1px 3px #17243988)}
+.analysis-node .node-name{font-weight:690}
+
+/* Spaghetti: station footprints are schematic; exact modeled path vertices do not move. */
+.spaghetti-filter{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:12px}
+.spaghetti-filter>label{flex:1 1 152px;max-width:320px;min-width:0;font-size:.86rem}
+.spaghetti-filter .spaghetti-layers{flex:2 1 220px;min-width:0;margin:0}
+.spaghetti-trace{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0}
+.spaghetti-trace>div{flex:1 0 100%;min-width:0}
+.spaghetti-trace>output{color:#435978;font-size:.82rem}
+.spaghetti-trace .step-line{margin:8px 0;overflow-wrap:anywhere}
+.spaghetti-map{background-color:#f5f8fb;background-image:linear-gradient(90deg,#dce5ef66 1px,transparent 1px),linear-gradient(#dce5ef66 1px,transparent 1px);background-size:22px 22px}
+.spaghetti-station rect{fill:#deebf8;stroke:#7a99bd;stroke-width:1}
+.spaghetti-scale path{fill:none;stroke:#526580;stroke-width:1.5}
+.spaghetti-scale text{font-size:10px;fill:#3a506c}
+.spaghetti-leg.leg-filtered{display:none}
+.spaghetti-map.show-current-leg .spaghetti-leg:not(.leg-current){opacity:.16}
+.spaghetti-map.show-current-leg .leg-current .leg-path{stroke-width:5.5;opacity:1}
+.spaghetti-map.show-current-leg .leg-current .leg-arrow{stroke-width:3}
+@media(min-width:701px){
+ #congestion .map-tools,#spaghetti .map-tools{display:flex!important;align-items:center;gap:7px;margin:6px 0}
+ #congestion .map-tools button,#spaghetti .map-tools button{min-width:36px}
+ #congestion .map-tools output,#spaghetti .map-tools output{min-width:3.3rem;text-align:center;color:#234679}
+ #congestion .map-viewport,#spaghetti .map-viewport{max-height:min(540px,66vh);overflow:auto;border:1px solid var(--line);border-radius:8px;margin:8px 0}
+ #congestion .analysis-map,#spaghetti .analysis-map{width:var(--map-width,100%);height:auto;max-height:none;min-height:0;margin:0;border:0;border-radius:0}
+}

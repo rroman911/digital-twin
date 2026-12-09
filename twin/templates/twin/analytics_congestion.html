@@ -1,37 +1,45 @@
 {% load l10n %}
 <section class="pane" id="congestion">
-  <h2>Карта узких мест</h2>
-  <p>Расположение узлов взято из конструктора на момент запуска. Цвет отмечает признаки ограничения, а не доказывает, что изменение поста повысит выпуск.</p>
+  <h2>Где тормозит процесс</h2>
   {% if visual.nodes %}
-  <div class="analysis-legend">
-    <span><i class="legend-box limit-box"></i> Возможное узкое место</span>
-    <span><i class="legend-box wait-box"></i> Значимое ожидание на посту</span>
-    <span><i class="legend-line dashed"></i> Ожидание назначения перевозки</span>
-  </div>
+  <p>Красные узлы почти всё время заняты, и перед ними держится очередь. Янтарные узлы ждут ресурс, место на выходе или отправку партии. Белые не достигли порогов подсветки.</p>
   <div data-map-navigation="congestion">
     <p class="map-mobile-hint">Увеличьте схему и листайте её пальцем.</p>
     {% include "twin/map_tools.html" %}
     <div class="map-viewport" tabindex="0" role="region" aria-label="Прокрутка карты узких мест">
-  <svg class="analysis-map" viewBox="-78 -42 {{ visual.layout.width|unlocalize }} {{ visual.layout.height|unlocalize }}" role="img" aria-label="Схема узлов с подсвеченными признаками ограничений; причины перечислены под схемой">
-    <defs><marker id="analysis-flow-arrow" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#546b88"/></marker><marker id="analysis-wait-arrow" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#98501e"/></marker></defs>
-    {% for e in visual.layout.edges %}<polyline class="analysis-flow{% if e.wait %} transport-wait{% endif %}" points="{{ e.points }}" marker-end="url(#{% if e.wait %}analysis-wait-arrow{% else %}analysis-flow-arrow{% endif %})"><title>{{ e.title }}{% if e.wait %}: ожидание назначения перевозки{% endif %}</title></polyline>{% endfor %}
-    {% include "twin/analytics_node_cards.html" with mark=True %}
-  </svg>
+      <svg class="analysis-map" viewBox="-78 -42 {{ visual.layout.width|unlocalize }} {{ visual.layout.height|unlocalize }}" role="img" aria-label="Карта узких мест. Выделены сами узлы; причины перечислены над картой.">
+        <defs><marker id="analysis-flow-arrow" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#546b88"/></marker><marker id="analysis-wait-arrow" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#98501e"/></marker></defs>
+        {% for e in visual.layout.edges %}<polyline class="analysis-flow{% if e.wait %} transport-wait{% endif %}" points="{{ e.points }}" marker-end="url(#{% if e.wait %}analysis-wait-arrow{% else %}analysis-flow-arrow{% endif %})"><title>{{ e.title }}{% if e.wait %}: ожидание назначения перевозки{% endif %}</title></polyline>{% endfor %}
+        {% include "twin/analytics_node_cards.html" with mark=True %}
+      </svg>
     </div>
   </div>
   {% endif %}
-  {% if visual.alerts %}
-    <ul class="congestion-findings">{% for p in visual.alerts %}<li><span class="badge signal-{{ p.status }}">{{ p.label }}</span> <b>{{ p.name }}:</b> {{ p.explanation }}</li>{% endfor %}</ul>
+  {% if visual.alerts or visual.transport_alerts %}
+    <div class="congestion-findings">
+      {% for p in visual.alerts %}
+        <article class="congestion-diagnosis diagnosis-{{ p.status }}">
+          <div><span class="badge signal-{{ p.status }}">{{ p.label }}</span><h3>{{ p.name }}</h3></div>
+          <p>{{ p.explanation }}</p>
+          <button type="button" class="congestion-focus" data-congestion-focus="{{ p.index|unlocalize }}" hidden>Показать на карте ↑</button>
+        </article>
+      {% endfor %}
+      {% for p in visual.transport_alerts %}
+        <article class="congestion-diagnosis diagnosis-wait">
+          <div><span class="badge signal-wait">Ожидание логиста</span><h3>{{ p.title }}</h3></div>
+          <p>{{ p.detail }}</p>
+          <button type="button" class="congestion-focus" data-congestion-focus="{{ p.index|unlocalize }}" hidden>Показать отправителя на карте ↑</button>
+        </article>
+      {% endfor %}
+    </div>
+    {% if visual.transport_alerts %}<p class="muted">У готовой партии может не быть свободного логиста или места у получателя. Время подготовки партии сюда не входит.</p>{% endif %}
+  {% else %}
+    <p class="notice">В этом запуске карта не выделила узких мест. Это не исключает нехватку материалов или задержки, не достигшие порогов подсветки.</p>
   {% endif %}
-  {% if visual.transport_alerts %}
-    <ul class="congestion-findings">{% for p in visual.transport_alerts %}<li><span class="badge signal-wait">Ожидание логиста</span> <b>{{ p.title }}:</b> {{ p.detail }}</li>{% endfor %}</ul>
-    <p class="muted">У заявки может не быть свободного логиста или места для партии у получателя. Время подготовки партии сюда не входит.</p>
-  {% endif %}
-  {% if not visual.alerts and not visual.transport_alerts %}<p class="notice">В этом запуске пороги подсветки не достигнуты. Это не исключает ограничений в материалах, перевозках или настройках.</p>{% endif %}
   {% if visual.stations or visual.transport_alerts %}
   <details>
     <summary>Показатели всех рабочих мест и правила подсветки</summary>
-    <p>Красный: загрузка не менее 90% и в среднем не менее одной готовой партии ждёт обработки. Янтарный: пост не менее 20% смены ждал занятый ресурс или свободное место на выходе. Пунктир: среднее ожидание назначения не менее 10% длительности смены или остались неназначенные заявки при загрузке логиста не менее 90%. Средняя очередь учитывает время, а не только её пик. Отсутствие входных материалов видно отдельно в причинах простоя.</p>
+    <p>Красный: загрузка не менее 90% и в среднем не менее одной готовой партии ждёт обработки. Янтарный: пост не менее 20% смены ждал занятый ресурс или свободное место на выходе; также отмечается узел отправления, когда среднее ожидание назначения перевозки не менее 10% смены или остались неназначенные заявки при загрузке логиста не менее 90%. Средняя очередь учитывает время, а не только её пик. Отсутствие входных материалов видно отдельно в причинах простоя. Подсветка показывает признаки ограничения, но не гарантирует, что изменение этого узла повысит выпуск.</p>
     <div class="scroll"><table><thead><tr><th>Пост</th><th>Загрузка</th><th>Очередь средн. / пик, партий</th><th>Простой, с и причины</th></tr></thead><tbody>
     {% for p in visual.stations %}<tr><th scope="row">{{ p.name }}</th><td>{{ p.util }}%</td><td>{{ p.queue }} / {{ p.peak }}</td><td>{{ p.idle }}{% for reason,secs in p.blocked.items %}<small class="block">{{ reason }}: {{ secs }} с</small>{% endfor %}</td></tr>{% endfor %}
     </tbody></table></div>

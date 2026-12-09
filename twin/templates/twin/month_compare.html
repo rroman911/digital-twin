@@ -1,0 +1,58 @@
+<section class="pane" id="month-projection" aria-labelledby="month-projection-title">
+  <h2 id="month-projection-title">Экономика оптимизации за месяц</h2>
+  {% if month_allowed %}
+  <p>Один прогон считаем одной сменой ({{ a.horizon }} с). Оба сценария повторяются одинаковое число смен со сбросом запасов к началу; незавершённые работы не переносятся.</p>
+  <form method="{% if preview %}post{% else %}get{% endif %}" action="{% if preview %}{% url 'improve' a.pk %}{% endif %}#month-projection">
+    {% if preview %}
+      {% csrf_token %}
+      <input type="hidden" name="objective" value="{{ objective }}">
+      <input type="hidden" name="extra_cost" value="{{ raw_cost }}">
+      {% if no_new_staff %}<input type="hidden" name="no_new_staff" value="1">{% endif %}
+      {% if trial %}{% for field in trial %}{{ field.as_hidden }}{% endfor %}{% endif %}
+    {% else %}
+      <input type="hidden" name="a" value="{{ a.pk }}">
+      <input type="hidden" name="b" value="{{ b.pk }}">
+    {% endif %}
+    <div class="fields">
+    {% for field in month_form %}
+      <div><label for="{{ field.id_for_label }}">{{ field.label }}{{ field }}</label>{{ field.errors }}</div>
+    {% endfor %}
+    </div>
+    <p class="small">Вводите только расходы сверх учтённых в прогоне: ставки ресурсов, постоянные расходы за смену, материалы и затраты операций уже включены в модель. Например, если зарплата логиста целиком учтена ставкой ресурса, не вводите её повторно. В разовых вложениях укажите покупку станка, монтаж или обучение, если они не учтены в прогоне.</p>
+    {{ month_form.non_field_errors }}
+    <div class="actions">
+    {% if preview and trial %}
+      <button type="submit" class="primary" name="manual_action" value="compare">Пересчитать месяц</button>
+      <button type="submit" name="manual_action" value="save">Сохранить сценарий и расчёт</button>
+    {% elif preview %}
+      <button type="submit" class="primary" name="compare_choice" value="{{ preview.choice }}">Пересчитать месяц</button>
+      <button type="submit" name="choice" value="{{ preview.choice }}">Сохранить сценарий и расчёт</button>
+    {% else %}
+      <button type="submit" class="primary">Пересчитать месяц</button>
+    {% endif %}
+    </div>
+  </form>
+  {% if month %}
+  {% if not month.has_costs %}<p class="notice warn">Дополнительные расходы не указаны: ниже только предварительная оценка по модели. Введите расходы или 0, если их действительно нет.</p>{% endif %}
+  <div class="scroll compare-results" tabindex="0" role="region" aria-label="Прогноз по сценариям за месяц">
+  <table>
+    <thead><tr><th scope="col">За {{ month.shifts }} смен</th><th scope="col">База</th><th scope="col">Вариант</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Принятый выпуск, шт.</th><td>{{ month.base.accepted }}</td><td>{{ month.variant.accepted }}</td></tr>
+      <tr><th scope="row">Выручка, ₽</th><td>{{ month.base.revenue|floatformat:2 }}</td><td>{{ month.variant.revenue|floatformat:2 }}</td></tr>
+      <tr><th scope="row">Затраты по модели, ₽</th><td>{{ month.base.cost|floatformat:2 }}</td><td>{{ month.variant.cost|floatformat:2 }}</td></tr>
+      <tr><th scope="row">Регулярные затраты оптимизации, ₽</th><td>—</td><td>{{ month.recurring|floatformat:2 }}</td></tr>
+      <tr><th scope="row">Все регулярные затраты, ₽</th><td>{{ month.base.cost|floatformat:2 }}</td><td>{{ month.total_variant_cost|floatformat:2 }}</td></tr>
+      <tr><th scope="row">Финансовый результат в обычный месяц, ₽</th><td>{{ month.base.profit|floatformat:2 }}</td><td>{{ month.net_variant|floatformat:2 }}</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="opt-kpis">
+    <span>Эффект в месяц против базы<br><strong>{{ month.effect|floatformat:2 }} ₽</strong></span>
+    <span>Эффект в первый месяц после вложений<br><strong>{{ month.first_month|floatformat:2 }} ₽</strong></span>
+    <span>Простой срок окупаемости<br>{% if month.payback != None %}<strong>{% if month.payback == 0 %}&lt; 0,01{% else %}{{ month.payback|floatformat:2 }}{% endif %} мес.</strong>{% elif month.investment > 0 %}Не окупается при текущих допущениях{% else %}Нет разовых вложений{% endif %}</span>
+  </div>
+  <p class="small">Эффект показывает разницу с базой, а не прибыль всего производства. Срок окупаемости = разовые вложения ÷ положительный месячный эффект. Спрос, перенос остатков, налоги и изменение цен отдельно не прогнозируются.</p>
+  {% elif not month_form.errors %}<p class="notice warn">В этих запусках нет всех финансовых показателей для сравнения.</p>{% endif %}
+  {% else %}<p class="notice warn">Месячный эффект не рассчитан: сравните запуски на одной версии движка с одинаковыми длительностью и планом.</p>{% endif %}
+</section>

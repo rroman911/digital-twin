@@ -1,6 +1,12 @@
 "use strict";
 const cfg=JSON.parse(document.getElementById("initial-config").textContent);
 for(const k of ["nodes","flows","materials","resources","routes"]) cfg[k]??=[];
+// Old VENIO-C copies gave the inspected product the same name as the inspection step.
+const legacyVenioProduct=cfg.materials.find(m=>m.id==="m10"&&m.name==="Контроль качества");
+if(legacyVenioProduct&&cfg.nodes.some(n=>n.id==="n10"&&n.kind==="quality"&&n.name==="РМ10 · Контроль качества"&&n.outputs?.m10)
+   &&cfg.nodes.some(n=>n.id==="C"&&n.kind==="sink"&&n.inputs?.m10)){
+ legacyVenioProduct.name="Готовое изделие после ОТК";
+}
 const root=document.querySelector("#editor-root");
 const diagrams=window.diagramNavigation;
 const form=document.querySelector("#editor-form");
@@ -128,6 +134,16 @@ function finishLink(a,b){
  cfg.flows.push(flow);mark("Поток добавлен. Проверьте состав партии.");
  openFlow(flow.id);return true;
 }
+function qualitySettings(n){
+ const legacy=n.reject>0;
+ const rule=legacy
+  ?'<p class="muted">Старое правило: брак каждый '+e(n.reject)+'-й цикл. Пустое поле оставляет его в силе, введённый процент заменяет его. Введите 0, чтобы отключить брак.</p>'
+  :'';
+ return '<div class="edit-group"><h3>Контроль качества</h3>'+
+  '<label>Доля брака, %<input type="number" min="0" max="100" step="any" inputmode="decimal" '+attrs("nodes",n,"reject_pct")+
+  ' value="'+e(n.reject_pct??(legacy?"":0))+'" aria-describedby="quality-rate-help"></label>'+
+  '<p class="muted" id="quality-rate-help">Доля проверенных изделий, которые ОТК спишет. Например, при 10% из 20 проверенных изделий одного вида два не пойдут дальше. Расчёт накопительный, без случайности; число списаний округляется вниз.</p>'+rule+'</div>';
+}
 function graph(){
  const n=get("nodes",current);
  const toolbox=Object.entries(labels).map(([k,v])=>button("node","+ "+v,'data-kind="'+k+'"')).join("");
@@ -137,7 +153,7 @@ function graph(){
   '<div class="fields">'+input("nodes",n,"x","X","number","any")+input("nodes",n,"y","Y","number","any")+'</div>'+
   ((n.kind==="operation"||n.kind==="quality")?
    '<div class="fields">'+input("nodes",n,"seconds","Длительность, с","number")+input("nodes",n,"extra","Затраты за цикл, ₽","number","any")+'</div>'+
-   (n.kind==="quality"?input("nodes",n,"reject","Брак каждый N-й цикл (0 — нет)","number"):""):"")+
+   (n.kind==="quality"?qualitySettings(n):""):"")+
   (["operation","quality","sink"].includes(n.kind)?mapEditor("nodes",n,"inputs","Вход / приёмка за цикл",cfg.materials):"")+
   (["operation","quality"].includes(n.kind)?mapEditor("nodes",n,"outputs","Выход за цикл",cfg.materials)+mapEditor("nodes",n,"uses","Ресурсы на цикл",cfg.resources.filter(r=>r.kind!=="transport")):"");
  }
@@ -147,8 +163,37 @@ function graph(){
  return '<div class="constructor"><aside class="tools">'+toolbox+'</aside><section class="canvas" data-map-navigation="editor"><div class="canvas-title"><b>Технологическая схема</b><small>Потяните узел за карточку. Для стрелки потяните синий «＋» к другому узлу. '+(usesCoordinates()?'Перемещение меняет расстояния перевозок. ':'')+'</small><small class="map-mobile-hint">Для прокрутки тяните за пустое место. Для связи можно нажать «Связать с узлом» и коснуться второй карточки.</small>'+tools+'<small id="graph-status" role="status">'+e(graphNote)+'</small></div>'+(cfg.nodes.length&&diagrams?diagrams.markup:"")+'<div id="diagram" class="map-viewport" tabindex="0" role="region" aria-label="Прокрутка технологической схемы">'+svg()+'</div><div class="graph-pick"><label>Выбрать узел<select id="pick-node">'+opt("","—",current)+options(cfg.nodes,current)+'</select></label></div></section><aside class="inspector" tabindex="-1"><h3>Свойства элемента</h3>'+edit+'</aside></div>';
 }
 function materials(){
- return cards("Материалы","Сырьё, промежуточные детали и готовая продукция.",button("material","＋ Материал","",'primary'),
- cfg.materials.map(r=>section(e(r.name),'<div class="fields">'+input("materials",r,"name","Название")+input("materials",r,"cost","Цена исходной единицы, ₽","number","any")+'</div>'+remove("materials",r))).join(""));
+ const initial=new Set(), produced=new Map(), accepted=new Set(), used=new Set();
+ for(const n of cfg.nodes){
+  for(const m of Object.keys(n.stock||{}))initial.add(m);
+  if(n.refill?.material)initial.add(n.refill.material);
+  for(const [m,q] of Object.entries(n.outputs||{})){
+   if(!(Number(q)>0))continue;
+   if(!produced.has(m))produced.set(m,[]);
+   produced.get(m).push(n);
+  }
+  for(const m of Object.keys(n.inputs||{})){
+   used.add(m);
+   if(n.kind==="sink")accepted.add(m);
+  }
+ }
+ for(const f of cfg.flows)for(const m of Object.keys(f.items||{}))used.add(m);
+ const groups={initial:[],output:[],unassigned:[]};
+ for(const r of cfg.materials){
+  const supplied=initial.has(r.id), makers=produced.get(r.id)||[];
+  const label=makers.length?(accepted.has(r.id)?"Готовая продукция":"Промежуточная деталь"):"";
+  const where=makers.length?"Выпуск: "+makers.map(n=>n.name||n.id).join(", "):"";
+  const cost=supplied?input("materials",r,"cost","Стоимость единицы входного запаса, ₽","number","any"):
+   (Number(r.cost)>0?input("materials",r,"cost","Ранее заданная стоимость, ₽ (сейчас не применяется)","number","any"):"");
+  const hint=!supplied&&!makers.length?(used.has(r.id)?"Позиция используется, но пока не поступает из запаса, пополнения или выхода операции.":"Позиция пока не используется. Чтобы учитывать её закупку, добавьте запас или пополнение."):"";
+  const note=[label,where,hint].filter(Boolean).join(" · ");
+  const details=note?'<p class="muted">'+e(note)+'</p>':"";
+  const fields='<div class="fields">'+input("materials",r,"name","Название")+cost+'</div>';
+  groups[supplied?"initial":makers.length?"output":"unassigned"].push(section(e(r.name),fields+details+remove("materials",r)));
+ }
+ const header=(name,rows,description="")=>rows.length?'<h3 class="material-section-title">'+e(name)+'</h3>'+(description?'<p class="muted">'+e(description)+'</p>':"")+rows.join(""):"";
+ return cards("Материалы","Здесь то, что движется по процессу, а не сами операции. Настройки контроля качества находятся на вкладке «Процесс», в узле «ОТК».",button("material","＋ Материал","",'primary'),
+ header("Входной запас и пополнения",groups.initial,"Эта стоимость относится только к исходным и пополняемым запасам. Ноль означает, что стоимость закупки не учитывается.")+header("Выпуск операций",groups.output,"Промежуточные детали и готовые изделия наследуют стоимость израсходованных входов. Затраты на операции считаются отдельно.")+header("Без источника или выхода",groups.unassigned));
 }
 function resources(){
  return cards("Ресурсы","Общий ресурс можно назначить нескольким операциям. Они не смогут превышать доступное количество.",button("resource","＋ Ресурс","",'primary'),
@@ -187,7 +232,7 @@ function flows(){
  (cfg.spatial&&!usesCoordinates()?cards("Маршруты","Настройте ломаные и длины для перемещений между точками, включая подходы после разгрузки.",button("route","＋ Маршрут",attrs("cfg",cfg,"manualRoutes")),rs):"");
 }
 function finance(){
- return cards("Финансы и происхождение данных","Стоимость ресурсов задаётся на вкладке «Ресурсы», сырья — в «Материалах».","",
+ return cards("Финансы и происхождение данных","Стоимость ресурсов задаётся на вкладке «Ресурсы», цена входного запаса — в «Материалах».","",
  '<div class="fields">'+input("cfg",cfg,"fixed","Постоянные затраты за смену, ₽","number","any")+input("cfg",cfg,"price","Цена продажи изделия, ₽","number","any")+
  choose("cfg",cfg,"origin","Тип исходных данных",Object.entries(origins).map(([k,v])=>opt(k,v,cfg.origin)).join(""))+
  input("cfg",cfg,"default_horizon","Стандартный горизонт, с","number")+input("cfg",cfg,"default_target","Стандартный план, шт.","number")+"</div>");
@@ -213,7 +258,8 @@ function update(evn){
  else if(d.map){row[d.key]??={};row[d.key][d.map]=v}
  else if(d.key==="points"){row.points=String(v).split(";").map(s=>s.trim().split(",").map(x=>x.trim()===""?null:Number(x)))}
  else if(d.key==="refill"){row.refill=v?{material:cfg.materials[0]?.id||"",threshold:0,qty:1,seconds:10}:null}
- else row[d.key]=v;
+ else if(d.coll==="nodes"&&d.key==="reject_pct"&&v===null){delete row.reject_pct}
+ else row[d.key]=(d.coll==="materials"&&d.key==="cost"&&v===null)?0:v;
  if(d.coll==="cfg" && d.key==="spatial" && v && !cfg.distance_mode){
   cfg.distance_mode=cfg.routes.length?"manual":"coordinates";
  }

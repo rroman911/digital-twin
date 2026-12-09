@@ -3,6 +3,7 @@ from math import hypot, isfinite
 from heapq import heappop, heappush
 from itertools import count
 from collections import defaultdict, deque
+from fractions import Fraction
 
 KINDS = {"source", "operation", "buffer", "quality", "sink"}
 ENGINE_VERSION = "0.3"
@@ -93,6 +94,9 @@ def _validate(c, detailed=False):
             check(bool(i) and bool(o),f"{label}: задайте входы и выходы.")
             scope("graph","nodes",k,"extra" if not number(n.get("extra",0)) else "reject")
             check(number(n.get("extra",0)) and integer(n.get("reject",0)),f"{label}: неверная стоимость или период брака.")
+            if n["kind"]=="quality" and "reject_pct" in n:
+                scope("graph","nodes",k,"reject_pct")
+                check(number(n["reject_pct"],0,100),f"{label}: доля брака должна быть числом от 0 до 100%.")
             scope("graph","nodes",k,"uses")
             for r,q in u.items():
                 qty=R[r].get("qty")
@@ -242,6 +246,9 @@ def run_model(c,horizon,target,include_log=True,max_events=100000):
     calendar=[]; serial=count(); requests=deque()
     log=[]; legs=[]; accepts=[]; durations=[]; acceptance_vpp=[]
     costs=defaultdict(float)
+    quality={k:dict(id=k,name=n["name"],checked=0,rejected=0) for k,n in N.items() if n["kind"]=="quality"}
+    quality_rates={k:Fraction(str(N[k]["reject_pct"]))/100 for k in quality if "reject_pct" in N[k]}
+    quality_progress=defaultdict(int)
     waits=[]; trips=0; manufactured=0; rejected=0; t=0; last=0; steps=0; counts=0; transit_value=0.; active_value=0.
     reason_prev={}
     def nz(k): return sum(map(len,stock[k].values()))+sum(held[k].values())
@@ -402,14 +409,31 @@ def run_model(c,horizon,target,include_log=True,max_events=100000):
         reserved[node]-=size(output); busy.remove(node); res["done"]+=1
         costs["operation"]+=n.get("extra",0)
         for r,q in n.get("uses",{}).items(): used[r]-=q
-        if n["kind"]=="quality": manufactured+=size(output)
-        if n["kind"]=="quality" and n.get("reject") and res["done"]%n["reject"]==0:
-            rejected+=size(output); costs["materials"]+=base
-            ev("Брак",f"{n['name']}: {size(output)} ед. не поступают получателю.")
-            return
-        unit=base/size(output)
-        put(node,{m:[(entered,unit)]*q for m,q in output.items()})
-        products=", ".join(f"{M[m].get('name',m)} × {q}" for m,q in output.items())
+        quantity=size(output); unit=base/quantity
+        good=output
+        if node in quality:
+            manufactured+=quantity
+            quality[node]["checked"]+=quantity
+            if node in quality_rates:
+                p=quality_rates[node]
+                good={}
+                for m,q in output.items():
+                    # Preserve the selected rate for each product even with mixed-output batches.
+                    # A cumulative integer counter gives floor(total_checked * p) exactly.
+                    key=(node,m); old=quality_progress[key]; new=old+q
+                    bad=(new*p.numerator)//p.denominator-(old*p.numerator)//p.denominator
+                    quality_progress[key]=new
+                    if q>bad: good[m]=q-bad
+            elif n.get("reject") and res["done"]%n["reject"]==0:
+                good={}
+            bad=quantity-size(good)
+            if bad:
+                rejected+=bad; quality[node]["rejected"]+=bad
+                costs["materials"]+=base if bad==quantity else unit*bad
+                ev("Брак",f"{n['name']}: {bad} из {quantity} ед. отбраковано. Эти единицы списаны и не передаются дальше.")
+                if not good: return
+        put(node,{m:[(entered,unit)]*q for m,q in good.items()})
+        products=", ".join(f"{M[m].get('name',m)} × {q}" for m,q in good.items())
         ev("Операция завершена",f"{n['name']} · на выходе: {products}; ресурс освобождён.")
     push(0,"initial",None)
     while calendar and calendar[0][0]<=horizon:
@@ -468,6 +492,11 @@ def run_model(c,horizon,target,include_log=True,max_events=100000):
     quantities={k:{m:len(st[m])+held[k][m] for m in set(st)|set(held[k]) if len(st[m])+held[k][m]}
                 for k,st in stock.items()}
     result={"engine":ENGINE_VERSION,"accepted":len(accepts),"acceptance":accepts,"made":manufactured or len(accepts)+rejected,"rejected":rejected,
+            "quality":[{**row,"good":row["checked"]-row["rejected"],
+                        "rate":round(100*row["rejected"]/row["checked"],2) if row["checked"] else None,
+                        "configured_rate":N[k].get("reject_pct",None if N[k].get("reject") else 0),
+                        "legacy_every":N[k].get("reject",0) if k not in quality_rates else 0}
+                       for k,row in quality.items()],
             "plan":round(100*len(accepts)/target,2),"rate":round(len(accepts)*3600/horizon,2),
             "takt":round(horizon/target,2),"vpp":round(sum(durations)/len(durations),2) if durations else None,
             "station":stats,"resource":resource,"log":log,"events":counts,"routes":legs,"stocks":quantities,"flow_stats":flow_stats,"vpp_count":len(durations),"acceptance_vpp":acceptance_vpp,

@@ -29,7 +29,7 @@ def venio():
     seconds=[83,66,13,61,35,39,102,171,82,22]
     deps=[[],[1],[],[2,3],[],[],[4,5,6],[7],[8],[9]]
     roots=[1,3,5,6]
-    c["materials"]=[material(f"raw{i}",f"Комплект РМ{i}",300) for i in roots]+[material(f"m{i}",names[i-1]) for i in range(1,11)]
+    c["materials"]=[material(f"raw{i}",f"Комплект РМ{i}",300) for i in roots]+[material(f"m{i}",names[i-1]) for i in range(1,10)]+[material("m10","Готовое изделие после ОТК")]
     c["resources"]=[{"id":f"r{i}","name":f"Оператор РМ{i}","kind":"worker","qty":1,"rate":800} for i in range(1,11)]
     c["resources"].append({"id":"log","name":"Логист","kind":"transport","qty":1,"rate":800,"start":"n1","speed":1,"load":2,"unload":2})
     xs=[30,135,135,250,250,250,365,480,595,710]
