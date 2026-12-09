@@ -1,7 +1,7 @@
 """Presentation of the measured-in-simulation evidence; no model inputs are changed."""
 
 from collections import defaultdict
-from math import hypot, sqrt
+from math import floor, hypot, log10, sqrt
 
 NODE_KIND = {
     "source": "Источник",
@@ -96,7 +96,8 @@ def _process_edges(snapshot, by_id, result, horizon):
             if wait is not None:
                 measures.append(f"среднее ожидание назначения {_ru(wait)} с")
             measures.extend([f"не назначено к концу смены: {pending}", f"загрузка логиста {_ru(util)}%"])
-            warnings.append({"title":title, "detail":"; ".join(measures).capitalize() + "."})
+            warnings.append({"src": a["id"], "src_name": a["name"], "title": title,
+                             "detail": "; ".join(measures).capitalize() + "."})
         if not dx and not dy:
             continue
         k = min(47 / abs(dx) if dx else float("inf"), 26 / abs(dy) if dy else float("inf"), .46)
@@ -115,24 +116,34 @@ def _spaghetti(snapshot, result, nodes):
     by_id = {n["id"]:n for n in nodes}
     by_resource = {r["id"]: r.get("name", "Логист") for r in snapshot.get("resources", [])}
     grouped = {}
+    workers = {}
+    sequence = []
     totals = defaultdict(lambda: {"count": 0, "total": 0.0})
+    # The event calendar already saves legs in execution order; keep a stable order on ties.
     for leg in result.get("routes", []):
         points = tuple(tuple(p) for p in leg["points"])
         loaded = leg["loaded"]
         key = (leg["src"], leg["dst"], loaded, points, leg["meters"])
-        route = grouped.setdefault(key, {
-            "src": by_id[leg["src"]]["name"], "dst": by_id[leg["dst"]]["name"],
-            "points": _polyline(points), "arrow": _path_arrow(points), "raw_points": points,
-            "loaded": loaded, "meters": leg["meters"], "passages": 0, "total": 0.0,
-            "workers": set(),
-        })
+        if key not in grouped:
+            grouped[key] = {
+                "index": len(grouped), "src": by_id[leg["src"]]["name"], "dst": by_id[leg["dst"]]["name"],
+                "points": _polyline(points), "arrow": _path_arrow(points), "raw_points": points,
+                "loaded": loaded, "meters": leg["meters"], "raw_meters": leg["meters"], "passages": 0, "total": 0.0,
+                "workers": set(),
+            }
+        route = grouped[key]
         route["passages"] += 1
         route["total"] += leg["meters"]
-        if leg.get("resource") in by_resource:
-            worker = by_resource[leg["resource"]]
-            if leg.get("worker") is not None:
-                worker += f" №{leg['worker']}"
-            route["workers"].add(worker)
+        worker_key = (leg.get("resource"), leg.get("worker"))
+        if worker_key not in workers:
+            worker = by_resource.get(worker_key[0], "Логист")
+            if worker_key[1] is not None:
+                worker += f" №{worker_key[1]}"
+            workers[worker_key] = {"index": len(workers), "name": worker}
+        worker = workers[worker_key]
+        route["workers"].add(worker["name"])
+        # Compact: the sequence references reusable route geometries, rather than duplicating them.
+        sequence.append([route["index"], worker["index"], leg.get("time")])
         totals[loaded]["count"] += 1
         totals[loaded]["total"] += leg["meters"]
 
@@ -141,6 +152,7 @@ def _spaghetti(snapshot, result, nodes):
         p["workers"] = ", ".join(sorted(p["workers"]))
         p["total"] = round(p["total"], 2)
         p["meters"] = round(p["meters"], 2)
+    empty, total = totals[False]["total"], totals[False]["total"] + totals[True]["total"]
     for loaded in (False, True):
         totals[loaded]["total"] = round(totals[loaded]["total"], 2)
     # Thick loaded lines below dashed empty lines: both still visible when they coincide.
@@ -150,12 +162,29 @@ def _spaghetti(snapshot, result, nodes):
         if p["loaded"]:
             p["width"] += 2
     paths = sorted((p for p in rows if p["arrow"]), key=lambda p: (not p["loaded"], p["passages"]))
-    total = totals[False]["total"] + totals[True]["total"]
+    coordinates = snapshot.get("distance_mode") == "coordinates"
+    scale = snapshot.get("units_per_meter") if coordinates else None
+    scale_bar = None
+    if scale:
+        # Keep a readable scale using a 1/2/5 multiplier; do not attach a scale to manual distances.
+        low = 42 / scale
+        decade = 10 ** floor(log10(low))
+        meters = next(decade * k for k in (1, 2, 5, 10) if decade * k >= low)
+        scale_bar = {"meters": _ru(meters), "width": scale * meters}
+    trace = {
+        "workers": [w["name"] for w in workers.values()],
+        "routes": [
+            [p["src"], p["dst"], p["loaded"], p["raw_meters"]]
+            for p in grouped.values()
+        ],
+        "legs": sequence,
+    }
     return {
-        "available": True, "coordinates": snapshot.get("distance_mode") == "coordinates",
+        "available": True, "coordinates": coordinates, "scale_bar": scale_bar,
+        "workers": list(workers.values()), "trace": trace,
         "scale": snapshot.get("units_per_meter"),
         "paths": paths, "rows": rows, "empty": totals[False], "loaded": totals[True],
-        "empty_share": round(100 * totals[False]["total"] / total, 1) if total else None,
+        "empty_share": round(100 * empty / total, 1) if total else None,
         "top_empty": next((p for p in rows if not p["loaded"] and p["total"] > 0), None),
         **_bounds(nodes, [pt for p in paths for pt in p["raw_points"]]),
     }
@@ -166,13 +195,22 @@ def visual_review(snapshot, result, horizon):
     for entry in result.get("station", []):
         status, label, explanation = station_signal(entry, horizon)
         stations[entry["id"]] = {**entry, "status": status, "label": label, "explanation": explanation}
-    for node in snapshot.get("nodes", []):
+    for index, node in enumerate(snapshot.get("nodes", []), 1):
         status = stations.get(node["id"], {}).get("status", "")
         name = node["name"]
-        nodes.append({**node, "short": name if len(name) <= 17 else name[:16] + "…",
-                      "kind_label": NODE_KIND.get(node["kind"], "Узел"), "status": status})
+        nodes.append({**node, "short": name if len(name) <= 13 else name[:12].rstrip() + "…",
+                      "kind_label": NODE_KIND.get(node["kind"], "Узел"), "status": status, "index": index,
+                      "label": stations.get(node["id"], {}).get("label", ""),
+                      "explanation": stations.get(node["id"], {}).get("explanation", "")})
     by_id = {n["id"]:n for n in nodes}
     edges, transport_alerts = _process_edges(snapshot, by_id, result, horizon)
+    for alert in transport_alerts:
+        origin = by_id[alert["src"]]
+        alert["index"] = origin["index"]
+        if not origin["status"]:
+            origin.update(status="transport", label="Ждёт логиста", explanation=alert["detail"])
+    for station in stations.values():
+        station["index"] = by_id[station["id"]]["index"]
     spaghetti = _spaghetti(snapshot, result, nodes)
     bounds = ({k:spaghetti[k] for k in ("width", "height")}
               if spaghetti["available"] else _bounds(nodes))
