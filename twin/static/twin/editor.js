@@ -43,8 +43,8 @@ const coord=v=>Math.max(0,Number(v)||0);
 const pt=n=>({x:coord(n.x),y:coord(n.y)});
 const usesCoordinates=()=>cfg.spatial && cfg.distance_mode==="coordinates";
 const formatter=new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2});
-function distance(src,dst){
- const a=get("nodes",src), b=get("nodes",dst), scale=cfg.units_per_meter;
+function distance(src,dst,point){
+ const a=point?.id===src?point:get("nodes",src), b=point?.id===dst?point:get("nodes",dst), scale=cfg.units_per_meter;
  if(!a||!b || !Number.isFinite(scale) || scale<.01 || scale>10000 ||
     ![a.x,a.y,b.x,b.y].every(x=>Number.isFinite(x)&&x>=0&&x<=10000))return null;
  return Math.hypot(a.x-b.x,a.y-b.y)/scale;
@@ -56,6 +56,27 @@ function flowDistance(f){
  const seconds=r?.speed>0?meters/r.speed:null;
  return "С грузом: "+formatter.format(meters)+" м"+(seconds===null?"":" · "+formatter.format(seconds)+" с в движении")+
         ". Холостой подход, погрузка и разгрузка рассчитываются отдельно.";
+}
+function placementMode(){
+ if(!cfg.spatial)return "Расстояния выключены: координаты только для схемы.";
+ if(!usesCoordinates())return "Заданные маршруты: перестановка не меняет метраж. Чтобы пересчитывать его, выберите «По координатам узлов».";
+ return "По координатам: перестановка меняет пробег и время движения логиста. Сохраните и запустите расчёт заново.";
+}
+function placementDistances(id,point){
+ if(!usesCoordinates()||!id)return "";
+ const linked=cfg.flows.filter(f=>f.resource&&(f.src===id||f.dst===id));
+ const values=linked.slice(0,3).map(f=>{
+  const meters=distance(f.src,f.dst,point);
+  if(meters===null)return "";
+  const r=get("resources",f.resource);
+  const seconds=r?.speed>0?" / "+formatter.format(meters/r.speed)+" с":"";
+  return (get("nodes",f.src)?.name||f.src)+" → "+(get("nodes",f.dst)?.name||f.dst)+": "+formatter.format(meters)+" м"+seconds;
+ }).filter(Boolean);
+ return values.length?"С грузом: "+values.join("; ")+(linked.length>3?" и ещё "+(linked.length-3)+".":"."):"";
+}
+function refreshPlacement(point){
+ const dest=document.getElementById("placement-distances");
+ if(dest)dest.textContent=placementDistances(point?.id||current,point);
 }
 function refreshDistances(){
  for(const out of root.querySelectorAll("[data-flow-distance]")){
@@ -153,6 +174,9 @@ function graph(){
   '<div class="fields">'+input("nodes",n,"x","X","number","any")+input("nodes",n,"y","Y","number","any")+'</div>'+
   ((n.kind==="operation"||n.kind==="quality")?
    '<div class="fields">'+input("nodes",n,"seconds","Длительность, с","number")+input("nodes",n,"extra","Затраты за цикл, ₽","number","any")+'</div>'+
+   '<label>Норматив цикла, с<input type="number" min="0.01" max="86400" step="any" inputmode="decimal" '+attrs("nodes",n,"norm_seconds")+
+   ' value="'+e(n.norm_seconds??"")+'" aria-describedby="cycle-norm-help"></label>'+
+   '<p class="muted" id="cycle-norm-help">Необязательно. Введите норму обработки на один цикл по техкарте или замерам. Она нужна для подсветки и не меняет заданную длительность операции или время ожидания.</p>'+
    (n.kind==="quality"?qualitySettings(n):""):"")+
   (["operation","quality","sink"].includes(n.kind)?mapEditor("nodes",n,"inputs","Вход / приёмка за цикл",cfg.materials):"")+
   (["operation","quality"].includes(n.kind)?mapEditor("nodes",n,"outputs","Выход за цикл",cfg.materials)+mapEditor("nodes",n,"uses","Ресурсы на цикл",cfg.resources.filter(r=>r.kind!=="transport")):"");
@@ -160,7 +184,7 @@ function graph(){
  const tools='<div class="graph-actions">'+button("distances","Настроить расстояния")+(n?button("show-inspector","Свойства узла ↓","","mobile-only"):"")+
  (n&&n.kind!=="sink"?button("connect",connecting===n.id?"Отменить связь":"Связать с узлом",'data-row="'+e(n.id)+'" aria-pressed="'+(connecting===n.id)+'"'):"")+
  (connecting&&connecting!==n?.id?button("cancel-link","Отменить связь"):"")+'</div>';
- return '<div class="constructor"><aside class="tools">'+toolbox+'</aside><section class="canvas" data-map-navigation="editor"><div class="canvas-title"><b>Технологическая схема</b><small>Потяните узел за карточку. Для стрелки потяните синий «＋» к другому узлу. '+(usesCoordinates()?'Перемещение меняет расстояния перевозок. ':'')+'</small><small class="map-mobile-hint">Для прокрутки тяните за пустое место. Для связи можно нажать «Связать с узлом» и коснуться второй карточки.</small>'+tools+'<small id="graph-status" role="status">'+e(graphNote)+'</small></div>'+(cfg.nodes.length&&diagrams?diagrams.markup:"")+'<div id="diagram" class="map-viewport" tabindex="0" role="region" aria-label="Прокрутка технологической схемы">'+svg()+'</div><div class="graph-pick"><label>Выбрать узел<select id="pick-node">'+opt("","—",current)+options(cfg.nodes,current)+'</select></label></div></section><aside class="inspector" tabindex="-1"><h3>Свойства элемента</h3>'+edit+'</aside></div>';
+ return '<div class="constructor"><aside class="tools">'+toolbox+'</aside><section class="canvas" data-map-navigation="editor"><div class="canvas-title"><b>Технологическая схема</b><small>Потяните узел за карточку. Для стрелки потяните синий «＋» к другому узлу. '+(usesCoordinates()?'Перемещение меняет расстояния перевозок. ':'')+'</small><small class="map-mobile-hint">Для прокрутки тяните за пустое место. Для связи можно нажать «Связать с узлом» и коснуться второй карточки.</small>'+tools+'<small>'+e(placementMode())+'</small><small id="graph-status" role="status">'+e(graphNote)+'</small></div>'+(cfg.nodes.length&&diagrams?diagrams.markup:"")+'<div id="diagram" class="map-viewport" tabindex="0" role="region" aria-label="Прокрутка технологической схемы">'+svg()+'</div><div class="graph-pick"><label>Выбрать узел<select id="pick-node">'+opt("","—",current)+options(cfg.nodes,current)+'</select></label><small class="muted" id="placement-distances">'+e(placementDistances(current))+'</small></div></section><aside class="inspector" tabindex="-1"><h3>Свойства элемента</h3>'+edit+'</aside></div>';
 }
 function materials(){
  const initial=new Set(), produced=new Map(), accepted=new Set(), used=new Set();
@@ -258,7 +282,7 @@ function update(evn){
  else if(d.map){row[d.key]??={};row[d.key][d.map]=v}
  else if(d.key==="points"){row.points=String(v).split(";").map(s=>s.trim().split(",").map(x=>x.trim()===""?null:Number(x)))}
  else if(d.key==="refill"){row.refill=v?{material:cfg.materials[0]?.id||"",threshold:0,qty:1,seconds:10}:null}
- else if(d.coll==="nodes"&&d.key==="reject_pct"&&v===null){delete row.reject_pct}
+ else if(d.coll==="nodes"&&["reject_pct","norm_seconds"].includes(d.key)&&v===null){delete row[d.key]}
  else row[d.key]=(d.coll==="materials"&&d.key==="cost"&&v===null)?0:v;
  if(d.coll==="cfg" && d.key==="spatial" && v && !cfg.distance_mode){
   cfg.distance_mode=cfg.routes.length?"manual":"coordinates";
@@ -270,7 +294,7 @@ function update(evn){
  if(d.coll==="nodes"&&["x","y"].includes(d.key))setPoint(row,row.x,row.y);
  mark();
  if(evn.type==="change" && (el.type==="checkbox"||el.tagName==="SELECT")) render();
- else if(tab==="graph"&&["name","x","y"].includes(d.key)) document.getElementById("diagram").innerHTML=svg();
+ else if(tab==="graph"&&["name","x","y"].includes(d.key)){document.getElementById("diagram").innerHTML=svg();refreshPlacement();}
  else if(tab==="flows"&&d.key==="units_per_meter") refreshDistances();
 }
 root.addEventListener("input",evn=>{if(evn.target.type!=="checkbox"&&evn.target.tagName!=="SELECT")update(evn)});
@@ -385,6 +409,7 @@ function sketch(canvas,p){
    const d=edgePath(f.src===gesture.id?a:get("nodes",f.src),f.dst===gesture.id?a:get("nodes",f.dst));
    for(const path of edge.querySelectorAll("path"))path.setAttribute("d",d);
   }
+  refreshPlacement({id:gesture.id,x:a.x,y:a.y});
   if(current===gesture.id){
    const x=root.querySelector('input[data-key="x"]'),y=root.querySelector('input[data-key="y"]');
    if(x&&y){x.value=gesture.x;y.value=gesture.y;}

@@ -141,11 +141,20 @@ table{width:100%;border-collapse:collapse;font-size:.86rem}th,td{text-align:left
 .congestion-findings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;padding:0;margin:12px 0}
 .congestion-diagnosis{min-width:0;padding:13px;border:1px solid #deb06b;border-left:4px solid #af690e;border-radius:8px;background:#fff9ed;overflow-wrap:anywhere}
 .congestion-diagnosis.diagnosis-limit{border-color:#e1999a;border-left-color:#991d2b;background:#fff2f3}
+.congestion-diagnosis.diagnosis-over-norm{border-color:#bca2e0;border-left-color:#64349c;background:#f8f2ff}
+.congestion-diagnosis.diagnosis-long-cycle{border-color:#a1bbdf;border-left-color:#25538b;background:#f1f7ff}
+.congestion-legend{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.signal-over-norm{background:#eee3fc;color:#4f237d}
+.signal-long-cycle{background:#dfedff;color:#194477}
 .congestion-diagnosis h3{margin:5px 0 0;font-size:1rem}
 .congestion-diagnosis p{margin:7px 0 9px}
 .congestion-focus{font-size:.8rem}
 .analysis-node.node-limit rect{fill:#9d2030;stroke:#701423;stroke-width:2}
 .analysis-node.node-limit text{fill:white}
+.analysis-node.node-over-norm rect{fill:#674097;stroke:#4a2870;stroke-width:2}
+.analysis-node.node-over-norm text{fill:white}
+.analysis-node.node-long-cycle rect{fill:#25588f;stroke:#153968;stroke-width:2}
+.analysis-node.node-long-cycle text{fill:white}
 .analysis-node.node-wait rect,.analysis-node.node-transport rect{fill:#ffd17d;stroke:#7d4606;stroke-width:2}
 .analysis-node.node-wait text,.analysis-node.node-transport text{fill:#492600}
 .analysis-node .node-state{font-size:10px;font-weight:800}
