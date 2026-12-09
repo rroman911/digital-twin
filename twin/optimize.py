@@ -5,10 +5,12 @@ from functools import reduce
 from math import gcd
 
 from .domain import BadModel, Limit, run_model
+from .layout_search import align_manual_route_ends, move_effect, suggest_moves
 
 GOALS = {
     "output": {"name": "Больше выпуска", "rule": "Больше принятых изделий за то же время. Если два улучшения дают один выпуск, выше ставится более прибыльное."},
     "profit": {"name": "Выше прибыль", "rule": "Выше прибыль по заданным ценам и затратам. Варианты с потерей выпуска вынесены отдельно."},
+    "layout": {"name": "Короче путь логиста", "rule": "Ищем перестановку одного рабочего места. Пробег должен сократиться на одних и тех же пройденных участках, а доставок и готовых изделий не должно стать меньше."},
     "time": {"name": "Короче время прохождения", "rule": "Меньше среднее время прохождения по одинаковому числу первых приёмок, без потери выпуска."},
 }
 # Actual counterfactuals, not claims about what can be done in a factory.
@@ -23,6 +25,7 @@ FAMILIES = {
     "staff": "Количество ресурсов",
     "batch": "Партия перевозки", "buffer": "Вместимость", "stock": "Стартовый запас",
     "combo": "Сочетание изменений",
+    "layout": "Расстановка рабочих мест",
 }
 BUDGET = 60
 
@@ -31,7 +34,7 @@ def _delta(new, old):
     return round(new-old, 2) if new is not None and old is not None else None
 
 
-def analyze(config, horizon, target, saved, objective, *, no_new_staff=False, extra_cost=None):
+def analyze(config, horizon, target, saved, objective, *, no_new_staff=False, extra_cost=None, layout_station=None):
     objective = objective if objective in GOALS else "output"
     # Historical v0.3 snapshots lack the structured diagnostic fields. Recompute
     # without storing a run; this does not change the original simulation.
@@ -51,11 +54,13 @@ def analyze(config, horizon, target, saved, objective, *, no_new_staff=False, ex
     def execution_round(v):
         return run_model(v, horizon, target, include_log=False,
                          max_events=min(100000,max(5000,3*base["events"])))
-    def score(r, matched=None):
+    def score(r, matched=None, layout=None):
+        if objective=="layout": return ((layout or {}).get("saving_s", 0), (layout or {}).get("saving", 0), r["accepted"],r["profit"])
         if objective=="profit": return (r["profit"],r["accepted"])
         if objective=="time": return (matched is not None, -(matched or 0),r["accepted"],r["profit"])
         return (r["accepted"],r["profit"])
-    def primary(r, matched):
+    def primary(r, matched, layout):
+        if objective=="layout": return layout is not None
         if objective=="time":
             return matched is not None and matched<0
         col = "accepted" if objective=="output" else "profit"
@@ -64,6 +69,8 @@ def analyze(config, horizon, target, saved, objective, *, no_new_staff=False, ex
     seen = set(); specs = []; findings = []
     transport_edits = []; batch_edits = []; rows = []
     def candidate(family, edits, label, evidence, basis, practical):
+        if objective=="layout" and family!="layout":
+            return
         for k,pos,field,val in edits:
             if config[k][pos].get(field)==val:
                 return
@@ -181,12 +188,25 @@ def analyze(config, horizon, target, saved, objective, *, no_new_staff=False, ex
                       "Добавляем одну передаваемую партию и проверяем влияние на выпуск.",
                       "Проверьте доступность материала и стоимость лишнего запаса.")
 
+    layout_status, moves = suggest_moves(config,base,layout_station if objective=="layout" else None)
+    for _,_,i,edits,old,new,n_passes in moves:
+        name=config["nodes"][i]["name"]
+        candidate("layout",edits,f"Переместить «{name}»",
+                  f"В базовом прогоне логист прошёл {n_passes} участков от или до этого рабочего места (с грузом и без него).",
+                  f"Координаты ({old[0]:g}; {old[1]:g}) → ({new[0]:g}; {new[1]:g}). Длительность операций, размеры партий и число логистов не меняются.",
+                  "Модель считает прямые расстояния. Проверьте проходы, габариты, безопасность, коммуникации и стоимость переноса. Это проверенный моделью вариант, а не готовый проект перестановки.")
+        specs[-1]["layout_move"]=(old,new)
+
     if objective=="time":
         family_order=("batch","staff","buffer","stock","combo")
     elif objective=="profit":
         family_order=("staff","buffer","stock","batch","combo")
+    elif objective=="layout":
+        family_order=("layout",)
     else:
         family_order=("staff","batch","buffer","stock","combo")
+    if objective!="layout":
+        family_order+=("layout",)
     complexity_budget=min(BUDGET,max(7,300000//max(base["events"],1)))
     def run_specs(seq, quota):
         attempted=0; skipped=0
@@ -194,12 +214,20 @@ def analyze(config, horizon, target, saved, objective, *, no_new_staff=False, ex
             cfg=deepcopy(config)
             for k,i,field,val in spec["edits"]:
                 cfg[k][i][field]=deepcopy(val)
+            if spec["family"]=="layout":
+                align_manual_route_ends(cfg,spec["edits"][0][1])
             attempted+=1
             try:
                 r=execution_round(cfg)
             except (BadModel,Limit):
                 skipped+=1
                 continue
+            layout_effect=None
+            if spec["family"]=="layout":
+                layout_effect=move_effect(cfg,base,r,spec["edits"],*spec["layout_move"])
+                if layout_effect is None:
+                    # Do not advertise/sell a shorter path that skipped work.
+                    continue
             exclude=[]
             if no_new_staff and any(k=="resources" and val>config[k][i]["qty"] for k,i,field,val in spec["edits"]):
                 exclude.append("Требуется увеличить количество ресурсов")
@@ -209,8 +237,8 @@ def analyze(config, horizon, target, saved, objective, *, no_new_staff=False, ex
             matched_pairs=[(a,b) for a,b in zip(base["acceptance_vpp"],r["acceptance_vpp"]) if a is not None and b is not None]
             matched=tuple(round(sum(s)/len(s),2) for s in zip(*matched_pairs)) if matched_pairs else None
             matched_delta=_delta(matched[1],matched[0]) if matched else None
-            improves=not exclude and primary(r,matched_delta) and (objective=="output" or r["accepted"]>=base["accepted"])
-            tradeoff=not exclude and primary(r,matched_delta) and not improves
+            improves=not exclude and primary(r,matched_delta,layout_effect) and (objective=="output" or r["accepted"]>=base["accepted"])
+            tradeoff=not exclude and primary(r,matched_delta,layout_effect) and not improves
             values=[(description,base.get(k),r.get(k),_delta(r.get(k),base.get(k))) for k,description in METRICS]
             # Compare the same number of first accepted items separately from
             # the full-shift average, which may have a different sample size.
@@ -226,7 +254,7 @@ def analyze(config, horizon, target, saved, objective, *, no_new_staff=False, ex
             rows.append({**spec,"result":{k:r.get(k) for k,_ in METRICS},"config":cfg,
                          "delta":{k:_delta(r.get(k),base.get(k)) for k,_ in METRICS},
                          "seen_flows":{k for k,q in r["flow_stats"].items() if q["requested"] or q["partial"]} if spec["family"]=="staff" else set(),
-                         "improves":improves,"tradeoff":tradeoff,"exclude":exclude,"values":values,"same_count":count,"cut":cut,
+                         "layout_effect":layout_effect,"improves":improves,"tradeoff":tradeoff,"exclude":exclude,"values":values,"same_count":count,"cut":cut,
                          "matched":matched,"matched_n":len(matched_pairs),"matched_delta":matched_delta,"vpp_count":r["vpp_count"],"first":r["acceptance"][0] if r["acceptance"] else None,
                          "flow_effects":[(label,q["wait"],r["flow_stats"][ff["id"]]["wait"],q["delivered"],r["flow_stats"][ff["id"]]["delivered"])
                                          for _,_,_,ff,_,label,_ in sorted(transport_flows,key=lambda x:x[0],reverse=True) for q in [fs[ff["id"]]]
@@ -238,7 +266,7 @@ def analyze(config, horizon, target, saved, objective, *, no_new_staff=False, ex
     groups=[[s for s in specs if s["family"]==f] for f in family_order]
     for i in range(max(map(len,groups),default=0)):
         singles.extend(group[i] for group in groups if i<len(group))
-    attempted,skipped=run_specs(singles,min(43,complexity_budget-min(5,complexity_budget//3)))
+    attempted,skipped=run_specs(singles,complexity_budget if objective=="layout" else min(43,complexity_budget-min(5,complexity_budget//3)))
     first_combo=len(specs)
     # Only combine measures acting on the same transport pool and,
     # for multiple batch edits, consecutive legs of the same chain.
@@ -298,7 +326,7 @@ def analyze(config, horizon, target, saved, objective, *, no_new_staff=False, ex
         if row["improves"] and (len(controls)!=2 or not all(strictly_better_than(x) for x in controls)):
             row["improves"]=False
             row["no_extra_effect"]=True
-    rows.sort(key=lambda x:(x["improves"],x["tradeoff"],not x["exclude"],score(x["result"],x["matched_delta"]),-len(x["edits"])), reverse=True)
+    rows.sort(key=lambda x:(x["improves"],x["tradeoff"],not x["exclude"],score(x["result"],x["matched_delta"],x["layout_effect"]),-len(x["edits"])), reverse=True)
 
     for i,n,st in st_rank[:4]:
         if not st["util"] and not sum(st["blocked"].values()):
@@ -320,10 +348,16 @@ def analyze(config, horizon, target, saved, objective, *, no_new_staff=False, ex
                              detail=f"Загрузка {stat_r[rid]['util']}%; назначено заявок {count}, без назначения {pending}, в работе к концу {active}."
                              +(f" Среднее ожидание среди назначенных: {avg} с." if avg is not None else "")))
     pos=[r for r in rows if r["improves"]]
+    if layout_status=="scored" and not any(r["layout_effect"] for r in rows):
+        layout_status="no_confirmed"
     # Put different mechanisms up front, not six near-identical settings.
     featured=[pos[0]] if pos else []
     for r in pos[1:]:
-        if all(r["family"]!=q["family"] for q in featured):
+        if objective=="layout" and r["layout_effect"]:
+            distinct=all(r["edits"][0][1]!=q["edits"][0][1] for q in featured)
+        else:
+            distinct=all(r["family"]!=q["family"] for q in featured)
+        if distinct:
             featured.append(r)
         if len(featured)>=4:
             break
@@ -334,7 +368,7 @@ def analyze(config, horizon, target, saved, objective, *, no_new_staff=False, ex
     for r in rows:
         r.pop("seen_flows",None)
     return dict(base=base,goal=GOALS[objective],findings=findings,operation_checks=operation_checks,variants=rows,featured=featured,
-                attempted=attempted,skipped=skipped,eligible=len(rows),untried=len(specs)-attempted,
+                attempted=attempted,skipped=skipped,eligible=len(rows),untried=len(specs)-attempted,layout_status=layout_status,
                 others=[r for r in rows if r not in featured],positive=len(pos),trades=sum(r["tradeoff"] for r in rows),
                 excluded=sum(bool(r["exclude"]) for r in rows),
                 not_rankable=objective=="time" and base["vpp"] is None, baseline_first=base["acceptance"][0] if base["acceptance"] else None)

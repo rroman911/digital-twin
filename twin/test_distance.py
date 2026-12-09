@@ -1,6 +1,7 @@
 from copy import deepcopy
 from django.test import SimpleTestCase
 from .domain import run_model, validate
+from .fixtures import venio, venio_coordinates
 from .tests import tc64
 
 
@@ -59,3 +60,28 @@ class CoordinateDistanceTests(SimpleTestCase):
         r=run_model(c, 90, 2)
         self.assertEqual(r["acceptance"],[4,9])
         self.assertEqual((r["empty"],r["loaded"]),(0,0))
+
+    def test_venio_rm8_changes_travel_and_acceptance_only_in_coordinate_mode(self):
+        fixed, geometric = venio(), venio_coordinates()
+        for config in (fixed, geometric):
+            with self.subTest(mode=config.get("distance_mode", "manual")):
+                horizon=1800 if config is geometric else 3000
+                base=run_model(config, horizon, 10)
+                config["nodes"][7]["y"]=270
+                # The editor moves the endpoints, but not the entered meters.
+                for route in config["routes"]:
+                    if route["src"]=="n8":
+                        route["points"][0]=[480,270]
+                    if route["dst"]=="n8":
+                        route["points"][-1]=[480,270]
+                moved=run_model(config, horizon, 10)
+                self.assertGreater(base["accepted"], 0)
+                self.assertEqual(base["accepted"], moved["accepted"])
+                self.assertEqual(base["trips"], moved["trips"])
+                if config is geometric:
+                    self.assertGreater(moved["loaded"], base["loaded"])
+                    self.assertGreater(moved["empty"], base["empty"])
+                    self.assertGreater(moved["acceptance"][0], base["acceptance"][0])
+                else:
+                    for metric in ("loaded","empty","acceptance"):
+                        self.assertEqual(moved[metric],base[metric])

@@ -90,6 +90,10 @@ def _validate(c, detailed=False):
         if n.get("kind") in ("operation","quality"):
             scope("graph","nodes",k,"seconds")
             check(integer(n.get("seconds"),1,86400),f"{label}: длительность должна быть положительной.")
+            if "norm_seconds" in n:
+                scope("graph","nodes",k,"norm_seconds")
+                check(number(n["norm_seconds"],0.01,86400),
+                      f"{label}: норматив цикла должен быть числом от 0,01 до 86 400 с или поле должно остаться пустым.")
             scope("graph","nodes",k,"inputs" if not i else "outputs")
             check(bool(i) and bool(o),f"{label}: задайте входы и выходы.")
             scope("graph","nodes",k,"extra" if not number(n.get("extra",0)) else "reject")

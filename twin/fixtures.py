@@ -54,4 +54,10 @@ def venio():
     c["price"]=7100;c["fixed"]=1200
     return c
 
-PRESETS={"venio":("Фабрика процессов VENIO-C",venio,1200,10),"pack":("Упаковочная линия",packaging,270,5)}
+def venio_coordinates():
+    """New teaching copies use the schematic scale; keep manual routes available."""
+    c=venio()
+    c.update(distance_mode="coordinates",units_per_meter=12)
+    return c
+
+PRESETS={"venio":("Фабрика процессов VENIO-C",venio_coordinates,1200,10),"pack":("Упаковочная линия",packaging,270,5)}
