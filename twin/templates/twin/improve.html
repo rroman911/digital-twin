@@ -7,9 +7,23 @@
 <form method="post">{% csrf_token %}
 <div class="split equal"><label>Что оптимизировать<select name="objective" id="objective">{% for k,v in goals.items %}<option value="{{ k }}" data-rule="{{ v.rule }}" {% if k == objective %}selected{% endif %}>{{ v.name }}</option>{% endfor %}</select></label>
 <label>Лимит дополнительных затрат за прогон, ₽<input name="extra_cost" inputmode="decimal" value="{{ raw_cost }}" placeholder="Пусто = без лимита" maxlength="24"></label></div>
+{% if run.snapshot.spatial and run.snapshot.distance_mode == "coordinates" %}
+<label id="layout-station">Какой пост проверить<select name="layout_station"><option value="">Любой рабочий пост</option>{% for k,name in layout_stations.items %}<option value="{{ k }}" {% if k == layout_station %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+{% endif %}
 <p class="notice" id="goal-rule">{{ goal.rule }}</p>
 <div class="actions"><label class="inline"><input type="checkbox" name="no_new_staff" value="1" {% if no_new_staff %}checked{% endif %}> Не увеличивать число ресурсов</label><button class="primary">Рассчитать варианты</button></div></form>
 <p class="small">Лимит действует на затраты, которые учитывает модель. Чтобы учесть доплату логисту, обслуживание или покупку станка, откройте «Сравнить с базовым сценарием» у варианта и заполните месячную оценку.</p></section>
+<section class="pane" id="layout-strategy"><h2>Расстановка рабочих мест</h2>
+{% if not run.snapshot.spatial or run.snapshot.distance_mode != "coordinates" %}
+<p class="notice">В базовом прогоне расстояния не зависят от координат: {% if not run.snapshot.spatial %}пространственная логистика выключена{% else %}метраж задан вручную по маршрутам{% endif %}. Чтобы проверить влияние расстановки, откройте <a href="{% url 'editor' s.pk %}">конструктор</a>, выберите «Потоки и логистика → По координатам узлов», задайте масштаб и запустите новую симуляцию. Не переключайте реальный маршрут с обходами только ради оптимизации: расчёт по координатам использует прямую линию.</p>
+{% else %}
+<p>Чтобы найти вариант именно по пробегу, выберите «Короче путь логиста». Программа проверит перестановки одного поста внутри текущих границ схемы. Сохранение применит координаты только в новом сценарии. Операции, партии и число логистов останутся прежними.</p>
+{% if report.layout_status == "no_routes" %}<p class="notice warn">В базовом прогоне нет пройденных участков{% if layout_station %}, связанных с выбранным постом{% endif %}. Проверьте связи и запустите модель на большем горизонте.</p>
+{% elif report.layout_status == "no_moves" %}<p class="notice">По пройденным маршрутам не нашлось более короткой расстановки среди проверяемых позиций. Это не доказательство, что исходная расстановка оптимальна.</p>
+{% elif report.layout_status == "no_confirmed" %}<p class="notice">Среди рассчитанных перестановок не подтвердился более короткий пробег без потери доставок или задержки выпуска.</p>{% endif %}
+<p class="small">Схема не знает о стенах, размерах станков и требованиях к проходам. Это проверяемая гипотеза по модели, а не готовый проект перестановки.</p>
+{% endif %}
+</section>
 {% include "twin/improve_operation.html" %}
 {% if report %}
 <section class="pane"><h2>Тактический анализ</h2>
@@ -38,7 +52,11 @@
 {% endblock %}
 {% block scripts %}<script>
 const objective=document.getElementById("objective");
+const layoutStation=document.getElementById("layout-station");
+const toggleLayoutStation=()=>{if(layoutStation)layoutStation.hidden=objective.value!=="layout";};
+toggleLayoutStation();
 objective.addEventListener("change",()=>{
+  toggleLayoutStation();
   document.getElementById("goal-rule").textContent=objective.selectedOptions[0].dataset.rule;
   {% if report %}objective.form.requestSubmit();{% endif %}
 });

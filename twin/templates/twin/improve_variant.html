@@ -3,6 +3,7 @@
 <h3>{{ v.label }}</h3>
 <p><b>Что увидели:</b> {{ v.evidence }}</p>
 <p><b>Что изменить:</b> {{ v.basis }}</p>
+{% if v.layout_effect %}{% include "twin/layout_effect.html" with move=v.layout_effect %}{% endif %}
 {% if v.exclude %}<p class="notice warn">{{ v.exclude|join:"; " }}.</p>{% endif %}
 <div class="opt-kpis">
 <span><b>Выпуск</b> {{ report.base.accepted }} → <strong>{{ v.result.accepted }} шт.</strong></span>
@@ -22,5 +23,5 @@
 {% if v.flow_effects %}<p><b>Как изменились перевозки:</b></p><ul>{% for name,wb,wa,db,da in v.flow_effects %}<li>{{ name }}: среднее ожидание среди назначенных {{ wb|default_if_none:"—" }} → {{ wa|default_if_none:"—" }} с; доставок {{ db }} → {{ da }}.</li>{% endfor %}</ul>{% endif %}
 </details>
 <p class="small"><b>Перед внедрением:</b> {{ v.practical }}</p>
-<form method="post" class="actions">{% csrf_token %}<input type="hidden" name="objective" value="{{ objective }}"><input type="hidden" name="extra_cost" value="{{ raw_cost }}">{% if no_new_staff %}<input type="hidden" name="no_new_staff" value="1">{% endif %}<button class="primary" name="compare_choice" value="{{ v.choice }}">Сравнить с базовым сценарием</button><button name="choice" value="{{ v.choice }}">Сохранить сценарий и расчёт</button></form>
+<form method="post" class="actions">{% csrf_token %}<input type="hidden" name="objective" value="{{ objective }}">{% if layout_station %}<input type="hidden" name="layout_station" value="{{ layout_station }}">{% endif %}<input type="hidden" name="extra_cost" value="{{ raw_cost }}">{% if no_new_staff %}<input type="hidden" name="no_new_staff" value="1">{% endif %}<button class="primary" name="compare_choice" value="{{ v.choice }}">Сравнить с базовым сценарием</button><button name="choice" value="{{ v.choice }}">Сохранить сценарий и расчёт</button></form>
 </article>

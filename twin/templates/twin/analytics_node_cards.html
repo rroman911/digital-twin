@@ -3,7 +3,7 @@
   <g class="analysis-node{% if mark and n.status %} node-{{ n.status }}{% endif %}" transform="translate({{ n.x|unlocalize }},{{ n.y|unlocalize }})" data-map-node="{{ n.index|unlocalize }}">
     <rect x="-46" y="-25" width="92" height="51" rx="8"/>
     {% if mark and n.status %}
-      <text class="node-state" x="0" y="-7">{% if n.status == "limit" %}Узкое место{% elif n.status == "transport" %}Ждёт логиста{% else %}Ожидание{% endif %}</text>
+      <text class="node-state" x="0" y="-7">{% if n.status == "limit" %}Узкое место{% elif n.status == "transport" %}Ждёт логиста{% elif n.status == "over-norm" or n.status == "long-cycle" %}{{ n.label }}{% else %}Ожидание{% endif %}</text>
     {% else %}
       <text class="node-type" x="0" y="-4">{{ n.kind_label }}</text>
     {% endif %}
