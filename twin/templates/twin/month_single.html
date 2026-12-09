@@ -1,0 +1,18 @@
+<section class="pane" id="month-projection" aria-labelledby="month-projection-title">
+  <h2 id="month-projection-title">Прогноз за месяц</h2>
+  <p>Один прогон считаем одной сменой ({{ run.horizon }} с). Прогноз складывается из одинаковых смен с теми же запасами на старте, без переноса незавершённых работ.</p>
+  <form method="get" action="#month-projection" class="actions">
+    <label for="{{ month_form.month_shifts.id_for_label }}">{{ month_form.month_shifts.label }}{{ month_form.month_shifts }}</label>
+    <button type="submit">Пересчитать месяц</button>
+    {{ month_form.month_shifts.errors }}
+  </form>
+  {% if month %}
+  <div class="opt-kpis">
+    <span>Принятый выпуск<br><strong>{{ month.accepted }} шт.</strong></span>
+    <span>Выручка<br><strong>{{ month.revenue|floatformat:2 }} ₽</strong></span>
+    <span>Затраты по модели<br><strong>{{ month.cost|floatformat:2 }} ₽</strong></span>
+    <span>Финансовый результат<br><strong>{{ month.profit|floatformat:2 }} ₽</strong></span>
+  </div>
+  <p class="small">В расчёте только заданные в модели цены и ставки. Дополнительные затраты на оптимизацию можно учесть при сравнении с базой.</p>
+  {% elif not month_form.errors %}<p class="notice warn">В сохранённом прогоне нет всех финансовых показателей для прогноза.</p>{% endif %}
+</section>

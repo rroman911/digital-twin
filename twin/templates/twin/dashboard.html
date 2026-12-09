@@ -1,6 +1,6 @@
 {% extends "twin/base.html" %}{% load static l10n %}
 {% block content %}
-<div class="pagehead"><div><h1>Аналитика производства</h1><p>{{ s.name }} · запуск №{{ run.pk }} · {{ run.horizon }} с · план {{ run.target }} шт.</p></div><div class="actions">{% if visual.spaghetti.available %}<a class="btn" href="#spaghetti">К диаграмме спагетти ↓</a>{% endif %}<a class="btn" id="journal-jump" href="#journal">К полному журналу ↓</a>{% if not outdated %}<a class="btn primary" href="{% url 'improve' run.pk %}">Стратегия оптимизации</a>{% endif %}</div></div>
+<div class="pagehead"><div><h1>Аналитика производства</h1><p>{{ s.name }} · запуск №{{ run.pk }} · {{ run.horizon }} с · план {{ run.target }} шт.</p></div><div class="actions">{% if visual.spaghetti.available %}<a class="btn" href="#spaghetti">К диаграмме спагетти ↓</a>{% endif %}<a class="btn" href="#month-projection">Прогноз за месяц ↓</a><a class="btn" id="journal-jump" href="#journal">К полному журналу ↓</a>{% if not outdated %}<a class="btn primary" href="{% url 'improve' run.pk %}">Стратегия оптимизации</a>{% endif %}</div></div>
 {% if outdated %}<div class="notice warn"><p>Этот результат рассчитан старой версией двигателя. Он сохранён для истории. Пересчитайте тот же снимок, чтобы сравнивать его с новыми запусками.</p><form method="post" action="{% url 'rerun' run.pk %}">{% csrf_token %}<button>Пересчитать этот снимок</button></form></div>{% endif %}
 {% if r.manual_change %}
 <p class="notice"><b>Проверка технологии:</b> {{ r.manual_change.label }}. {{ r.manual_change.method }}. Основание времени: {{ r.manual_change.basis }}.</p>
@@ -15,6 +15,7 @@
 <div class="pane metric"><span>Стоимость НЗП</span><strong>{{ r.wip_value }} ₽</strong><small>Запас в процессе и пути</small></div>
 <div class="pane metric"><span>Финансовый результат</span><strong>{{ r.profit }} ₽</strong><small>Выручка {{ r.revenue }} ₽</small></div>
 </div>
+{% include "twin/analytics_quality.html" %}
 {% include "twin/analytics_congestion.html" %}
 <section class="pane" id="journal"><h2>Журнал событий</h2><p>{{ r.diagnostic }} Брак: {{ r.rejected }}. Событий: {{ r.events }}{% if r.events > 12000 %} (в журнале первые 12 000){% endif %}.</p>
 <div class="notice"><b>Как читать:</b> время отсчитывается от начала смены. «Событие» показывает тип действия, а «Что произошло» описывает узел, ресурс или материал. Строки с одинаковым временем идут в порядке обработки, без паузы между ними. «Ожидание» объясняет причину простоя.</div>
@@ -24,6 +25,7 @@
 <div class="split equal"><section class="pane"><h2>Выполнение заказа</h2><svg id="chart" class="chart" viewBox="0 0 640 230" role="img" aria-label="График накопленного выпуска"></svg>{{ r.acceptance|json_script:"acceptances" }}<data id="chart-data" data-horizon="{{ run.horizon }}" data-target="{{ run.target }}"></data></section>
 <section class="pane"><h2>Загрузка рабочих мест</h2>{% for x in r.station %}<div class="bar-row"><span>{{ x.name }}</span><progress max="100" value="{{ x.util|unlocalize }}"></progress><b>{{ x.util }}%</b></div>{% endfor %}</section></div>
 {% include "twin/analytics_spaghetti.html" %}
+{% include "twin/month_single.html" %}
 {% if flows %}<details class="pane"><summary>Заявки и ожидание по каждой перевозке</summary>
 <p>«Не назначено» и «В работе» показывают состояние на конец смены. Среднее и максимальное ожидание считаются только по назначенным заявкам, от создания заявки до начала рейса.</p>
 <div class="scroll"><table><thead><tr><th>Откуда → куда</th><th>Заявок</th><th>Доставлено</th><th>Не назначено</th><th>В работе</th><th>Ожидание среднее / макс., с</th></tr></thead><tbody>

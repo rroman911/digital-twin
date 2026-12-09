@@ -1,10 +1,13 @@
 {% load l10n %}
 {% for n in visual.nodes %}
-  <g class="analysis-node{% if mark and n.status %} node-{{ n.status }}{% endif %}" transform="translate({{ n.x|unlocalize }},{{ n.y|unlocalize }})">
+  <g class="analysis-node{% if mark and n.status %} node-{{ n.status }}{% endif %}" transform="translate({{ n.x|unlocalize }},{{ n.y|unlocalize }})" data-map-node="{{ n.index|unlocalize }}">
     <rect x="-46" y="-25" width="92" height="51" rx="8"/>
-    <text class="node-type" x="0" y="-4">{{ n.kind_label }}</text>
-    <text x="0" y="13">{{ n.short }}</text>
-    {% if mark and n.status %}<g class="analysis-node-marker" transform="translate(43,-22)"><circle r="8"/><text x="0" y="3">!</text></g>{% endif %}
-    <title>{{ n.name }}{% if mark and n.status == "limit" %}: возможное узкое место{% elif mark and n.status == "wait" %}: значимое ожидание{% endif %}</title>
+    {% if mark and n.status %}
+      <text class="node-state" x="0" y="-7">{% if n.status == "limit" %}Узкое место{% elif n.status == "transport" %}Ждёт логиста{% else %}Ожидание{% endif %}</text>
+    {% else %}
+      <text class="node-type" x="0" y="-4">{{ n.kind_label }}</text>
+    {% endif %}
+    <text class="node-name" x="0" y="13">{{ n.short }}</text>
+    <title>{{ n.name }}{% if mark and n.status %}: {{ n.label }}. {{ n.explanation }}{% endif %}</title>
   </g>
 {% endfor %}

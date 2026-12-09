@@ -1,0 +1,16 @@
+{% if r.quality %}
+<section class="pane" id="quality-summary">
+  <h2>Контроль качества за смену</h2>
+  <p>Проверено на каждом ОТК, сколько прошло проверку и сколько списано. «Годных» не обязательно равно принятому выпуску: часть изделий может ещё ждать передачи получателю.</p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Узел ОТК</th><th scope="col">Задано</th><th scope="col">Проверено</th><th scope="col">Годных</th><th scope="col">Списано</th><th scope="col">Брак в прогоне</th></tr></thead>
+    <tbody>{% for q in r.quality %}<tr>
+      <th scope="row">{{ q.name }}</th>
+      <td>{% if q.legacy_every %}Каждый {{ q.legacy_every }}-й цикл{% else %}{{ q.configured_rate }}%{% endif %}</td>
+      <td>{{ q.checked }}</td><td>{{ q.good }}</td><td>{{ q.rejected }}</td>
+      <td>{% if q.checked %}{{ q.rate|floatformat:"-2" }}%{% else %}—{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="muted">При процентном правиле списание считается накопительно по каждому виду изделия и округляется вниз до целой единицы. В короткой смене доля по факту может быть ниже заданной. Стоимость списанных материалов входит в затраты смены.</p>
+</section>
+{% endif %}
