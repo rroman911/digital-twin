@@ -2,13 +2,15 @@
 (() => {
     const mobile = window.matchMedia("(max-width: 700px)");
     const steps = [0, 0.6, 1, 1.5, 2];
+    const desktopZoom = [1, 1.16, 1.4, 1.8, 2.3];
     const states = new Map();
     const mounts = new Map();
 
     function fit(region, zoom) {
         const {viewport, svg, controls, status} = region;
         const bounds = svg.viewBox.baseVal;
-        const width = Math.max(viewport.clientWidth, bounds.width * zoom);
+        const relative = !mobile.matches && region.id !== "editor" ? desktopZoom[steps.indexOf(zoom)] : 1;
+        const width = Math.max(viewport.clientWidth * relative, bounds.width * zoom);
         svg.style.setProperty("--map-width", width + "px");
         const percent = zoom ? Math.round(width / bounds.width * 100) : null;
         status.textContent = percent === null ? "Обзор" : percent + "%";
@@ -24,7 +26,7 @@
         const controls = host.querySelector(".map-tools");
         if (!svg || !controls) return;
         const status = controls.querySelector("[data-map-status]");
-        const region = {viewport, svg, controls, status};
+        const region = {id, viewport, svg, controls, status};
         const previous = mounts.get(id);
         if (previous?.viewport === viewport) return;
         const state = states.get(id) || {zoom: id === "editor" ? 1 : 0, x: 0, y: 0};
