@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+
+staticfiles/
+.env
+.env.*
+*.sqlite3
+*.sqlite3-*
+
+# Local release and presentation outputs
+/qr/
+/dist/
