@@ -34,6 +34,8 @@ class PublicDemoTests(TestCase):
         self.assertEqual(Run.objects.count(),1)
         self.assertFalse(a.scenario.project.owner.has_usable_password())
         self.assertEqual(a.horizon,1200)
+        self.assertEqual(a.snapshot["distance_mode"],"coordinates")
+        self.assertEqual(a.snapshot["units_per_meter"],12)
         other=Client()
         self.assertContains(other.post(url,follow=True),"Карта узких мест")
         b=Run.objects.exclude(pk=a.pk).get()

@@ -11,10 +11,11 @@
   <h2>{{ preview.label }}</h2>
   {% if trial %}<p><b>Действие:</b> {{ preview.method }}. <b>Основание времени:</b> {{ preview.basis }}.</p>
   <p class="notice">Изменена только длительность операции. Затраты на инструмент и внедрение укажите ниже в экономике за месяц. Возможное влияние инструмента на качество этим прогоном не проверяется.</p>{% endif %}
+  {% if preview.layout_effect %}{% include "twin/layout_effect.html" with move=preview.layout_effect %}<p class="small">Стоимость переноса рабочего места укажите в экономике за месяц; размер затрат модель сама не определяет.</p>{% endif %}
   <p>Показатели рассчитаны относительно запуска №{{ a.pk }}. Вариант пока не сохранён, базовый сценарий не меняется.</p>
   <div class="actions">
     <a class="btn" href="#month-projection">К экономике за месяц и сохранению</a>
-    <a class="btn" href="{% url 'improve' a.pk %}{% if trial %}#operation-trial{% else %}?objective={{ objective }}{% endif %}">Назад к стратегии оптимизации</a>
+    <a class="btn" href="{% url 'improve' a.pk %}{% if trial %}#operation-trial{% else %}?objective={{ objective }}{% if layout_station %}&amp;layout_station={{ layout_station|urlencode }}{% endif %}{% endif %}">Назад к стратегии оптимизации</a>
   </div>
 </section>
 {% else %}
@@ -23,6 +24,7 @@
 <label>Альтернатива<select name="b" required><option value="">Выберите запуск</option>{% for x in runs %}<option value="{{ x.pk }}" {% if x.pk == b.pk %}selected{% endif %}>№{{ x.pk }} · {{ x.scenario.name }} · {{ x.horizon }} с</option>{% endfor %}</select></label>
 <button class="primary">Сравнить</button>{% if b %}<a class="btn" href="{% url 'editor' b.scenario.pk %}">Открыть настройки альтернативы</a>{% endif %}</form></section>
 {% endif %}
+{% if b.result.layout_change and b.result.layout_change.base_run == a.pk %}<section class="pane"><h2>Перестановка рабочего места</h2>{% include "twin/layout_effect.html" with move=b.result.layout_change %}</section>{% endif %}
 {% if b.result.manual_change %}
 <p class="notice"><b>Проверка технологии:</b> {{ b.result.manual_change.label }}. {{ b.result.manual_change.method }}. Основание: {{ b.result.manual_change.basis }}. В показателях за смену отражено изменение длительности. Возможные затраты на внедрение учитываются в месячной оценке ниже.</p>
 {% endif %}

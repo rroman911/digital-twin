@@ -1,0 +1,11 @@
+<div class="notice" aria-label="Эффект расстановки">
+  <p><b>{{ move.name }}:</b> ({{ move.old.0 }}; {{ move.old.1 }}) → ({{ move.new.0 }}; {{ move.new.1 }}) по схеме, перенос на {{ move.move_m }} м по прямой.</p>
+  <p><b>Пробег на сопоставимых проходах:</b> {{ move.before_m }} → {{ move.after_m }} м (−{{ move.saving }} м). Время ходьбы на них: {{ move.before_s }} → {{ move.after_s }} с (−{{ move.saving_s }} с).</p>
+  {% if move.first_before is not None or move.first_after is not None %}
+  <p><b>Первое готовое изделие:</b> {{ move.first_before|default_if_none:"нет" }} → {{ move.first_after|default_if_none:"нет" }}{% if move.first_after is not None %} с от начала{% endif %}. <b>Доставок:</b> {{ move.deliveries_before }} → {{ move.deliveries_after }}.</p>
+  {% endif %}
+  <p class="small">Измеряем {{ move.comparable_count }} проходов от или до этого поста. Сопоставляем одинаковое число проходов по каждому направлению, с грузом и без него, отдельно по каждому транспортному ресурсу. Общий пробег за смену может отличаться: за то же время в варианте можно успеть больше рейсов.</p>
+  <details><summary>Какие маршруты меняются</summary>
+    <ul class="opt-findings">{% for leg in move.routes %}<li>{{ leg.src }} → {{ leg.dst }} ({% if leg.loaded %}с грузом{% else %}без груза{% endif %}): {{ leg.before }} → {{ leg.after }} м за проход; сопоставимых проходов: {{ leg.count }}.</li>{% endfor %}</ul>
+  </details>
+</div>

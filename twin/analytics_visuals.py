@@ -40,6 +40,45 @@ def station_signal(row, horizon):
     return "", "", ""
 
 
+def _longest_single_piece_operation(nodes, flows):
+    """Screen for a long modeled cycle, not an engineering standard or throughput proof."""
+    downstream = {n["id"] for n in nodes if n["kind"] == "sink"}
+    for _ in nodes:
+        added = {f.get("src") for f in flows if f.get("dst") in downstream} - downstream
+        if not added:
+            break
+        downstream.update(added)
+    candidates = sorted(
+        (n for n in nodes if n["id"] in downstream and n["kind"] == "operation"
+         and sum(n.get("outputs", {}).values()) == 1 and n.get("seconds", 0) > 0),
+        key=lambda n: n["seconds"], reverse=True,
+    )
+    if len(candidates) < 3:
+        return None, None
+    longest, next_longest = candidates[:2]
+    return (longest["id"], next_longest["seconds"]) if longest["seconds"] >= 1.5 * next_longest["seconds"] else (None, None)
+
+
+def _cycle_signal(node, row, reference):
+    cycle, norm = node.get("seconds"), node.get("norm_seconds")
+    if node.get("kind") not in {"operation", "quality"} or not cycle:
+        return "", "", ""
+    not_run = " В этом прогоне ни один цикл не завершён: оценка по настройкам модели." if not row.get("done") else ""
+    if norm is not None and cycle > norm:
+        return "over-norm", "Выше нормы", (
+            f"В модели {_ru(cycle)} с/цикл при норме {_ru(norm)} с/цикл: "
+            f"на {_ru(cycle - norm)} с дольше (+{_ru(round(100 * (cycle - norm) / norm, 1))}%). "
+            "Ожидание деталей и ресурса в эту разницу не входит." + not_run
+        )
+    if norm is None and reference is not None:
+        return "long-cycle", "Долгий цикл", (
+            f"В модели {_ru(cycle)} с/цикл, следующая по длительности операция с выпуском одной единицы за цикл — "
+            f"{_ru(reference)} с/цикл. Норматив не задан; это повод проверить операцию, не доказательство узкого места."
+            + not_run
+        )
+    return "", "", ""
+
+
 def _bounds(nodes, points=()):
     xmax = max([510, *(n["x"] for n in nodes), *(p[0] for p in points)])
     ymax = max([250, *(n["y"] for n in nodes), *(p[1] for p in points)])
@@ -192,10 +231,25 @@ def _spaghetti(snapshot, result, nodes):
 
 def visual_review(snapshot, result, horizon):
     nodes, stations = [], {}
+    source_nodes = snapshot.get("nodes", [])
+    definitions = {n["id"]: n for n in source_nodes}
+    longest, reference = _longest_single_piece_operation(source_nodes, snapshot.get("flows", []))
     for entry in result.get("station", []):
-        status, label, explanation = station_signal(entry, horizon)
-        stations[entry["id"]] = {**entry, "status": status, "label": label, "explanation": explanation}
-    for index, node in enumerate(snapshot.get("nodes", []), 1):
+        id_ = entry["id"]
+        node = definitions[id_]
+        observed = station_signal(entry, horizon)
+        cycle = _cycle_signal(node, entry, reference if id_ == longest else None)
+        signals = [signal for signal in (cycle, observed) if signal[0]]
+        if observed[0] == "limit":
+            signals.reverse()
+        status, label, _ = signals[0] if signals else ("", "", "")
+        stations[id_] = {
+            **entry, "status": status, "label": label,
+            "explanation": " ".join(x[2] for x in signals),
+            "signals": [{"status": x[0], "label": x[1], "explanation": x[2]} for x in signals],
+            "cycle_seconds": node.get("seconds"), "norm_seconds": node.get("norm_seconds"),
+        }
+    for index, node in enumerate(source_nodes, 1):
         status = stations.get(node["id"], {}).get("status", "")
         name = node["name"]
         nodes.append({**node, "short": name if len(name) <= 13 else name[:12].rstrip() + "…",

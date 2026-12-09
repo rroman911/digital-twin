@@ -6,6 +6,7 @@
     {% if preview %}
       {% csrf_token %}
       <input type="hidden" name="objective" value="{{ objective }}">
+      {% if layout_station %}<input type="hidden" name="layout_station" value="{{ layout_station }}">{% endif %}
       <input type="hidden" name="extra_cost" value="{{ raw_cost }}">
       {% if no_new_staff %}<input type="hidden" name="no_new_staff" value="1">{% endif %}
       {% if trial %}{% for field in trial %}{{ field.as_hidden }}{% endfor %}{% endif %}

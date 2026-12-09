@@ -251,6 +251,11 @@ def improve(request,pk):
     objective=request.POST.get("objective") or request.GET.get("objective") or "output"
     if objective not in GOALS:
         objective="output"
+    layout_stations={n["id"]:n["name"] for n in base.snapshot["nodes"]
+                     if n["kind"] in ("operation","quality")}
+    layout_station=(request.POST.get("layout_station") or request.GET.get("layout_station") or "") if objective=="layout" else ""
+    if layout_station not in layout_stations:
+        layout_station=""
     raw_cost=""
     no_new_staff=False
     errors=[]
@@ -293,7 +298,7 @@ def improve(request,pk):
         if not errors:
             try:
                 report=analyze(base.snapshot,base.horizon,base.target,base.result,objective,
-                               no_new_staff=no_new_staff,extra_cost=extra_cost)
+                               no_new_staff=no_new_staff,extra_cost=extra_cost,layout_station=layout_station)
             except (BadModel,Limit) as ex:
                 errors=[str(ex)]
         compare_choice=request.POST.get("compare_choice")
@@ -313,14 +318,16 @@ def improve(request,pk):
                 complete=run_model(config,base.horizon,base.target,include_log=compare_choice is None)
             except (BadModel,Limit) as ex:
                 return HttpResponseBadRequest(str(ex),content_type="text/plain; charset=utf-8")
+            if cand.get("layout_effect"):
+                complete["layout_change"]={**cand["layout_effect"],"base_run":base.pk}
             monthly=comparison_month_context(request.POST,base.result,complete)
             inputs=month_values(monthly["month_form"])
             if compare_choice is not None or inputs is None:
                 return shell(request,"compare.html","compare",s.project,s=s,a=base,preview=cand,
                              rows=comparison_rows(base.result,complete),objective=objective,
-                             goal=GOALS[objective],raw_cost=raw_cost,no_new_staff=no_new_staff,
+                             goal=GOALS[objective],raw_cost=raw_cost,no_new_staff=no_new_staff,layout_station=layout_station,
                              comparable=True,mixed_engine=False,**monthly)
             return save_alternative(base,cand["label"],config,complete,
                                     inputs if monthly["month_form"].is_bound else None)
     return shell(request,"improve.html","compare",s.project,s=s,run=base,goals=GOALS,goal=GOALS[objective],
-                 objective=objective,report=report,raw_cost=raw_cost,no_new_staff=no_new_staff,errors=errors,trial=trial)
+                 objective=objective,report=report,layout_stations=layout_stations,layout_station=layout_station,raw_cost=raw_cost,no_new_staff=no_new_staff,errors=errors,trial=trial)
